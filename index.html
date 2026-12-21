@@ -2180,6 +2180,7 @@
       function updateOrderSummary() {
         const totals = computeOrderTotals();
         const usdText = "$ " + formatCurrencyES(totals.totalUsd);
+        const recibirText = "$ " + formatCurrencyES(totals.safeQty);
         const bsText = "Bs " + formatCurrencyES(totals.totalBs);
         const rateInfo = getAppliedRateInfo(totals);
 
@@ -2263,6 +2264,7 @@
         orderFormError.classList.remove("is-visible");
         const totals = computeOrderTotals();
         const usdText = "$ " + formatCurrencyES(totals.totalUsd);
+        const recibirText = "$ " + formatCurrencyES(totals.safeQty);
         const bsText = "Bs " + formatCurrencyES(totals.totalBs);
         const rateInfo = getAppliedRateInfo(totals);
 
@@ -2274,6 +2276,8 @@
             .replaceAll("{cantidad}", String(totals.safeQty))
             .replaceAll("{servicio}", selectedService.name)
             .replaceAll("{total_usd}", usdText)
+            .replaceAll("{total_usd_recibir}", recibirText)
+            .replaceAll("{total_usd_pagar}", recibirText)
             .replaceAll("{total_bs}", bsText)
             .replaceAll("{tasa}", rateInfo.label)
             .replaceAll("{nombre}", name)
