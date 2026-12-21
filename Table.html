@@ -376,6 +376,7 @@
                   <button type="button" data-var="{cantidad}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{cantidad}</button>
                   <button type="button" data-var="{servicio}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{servicio}</button>
                   <button type="button" data-var="{total_usd}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{total_usd}</button>
+                  <button type="button" data-var="{total_usd_recibir}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{total_usd_recibir}</button>
                   <button type="button" data-var="{total_bs}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{total_bs}</button>
                   <button type="button" data-var="{tasa}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{tasa}</button>
                   <button type="button" data-var="{nombre}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{nombre}</button>
@@ -1764,6 +1765,8 @@
           .replaceAll("{cantidad}", "1")
           .replaceAll("{servicio}", "Zinli")
           .replaceAll("{total_usd}", "$ " + unitUsd.toFixed(2).replace(".", ","))
+          .replaceAll("{total_usd_recibir}", "$ 1,00")
+          .replaceAll("{total_usd_pagar}", "$ 1,00")
           .replaceAll("{total_bs}", "Bs " + (unitUsd * state.binanceRate).toFixed(2))
           .replaceAll("{tasa}", tasaText)
           .replaceAll("{nombre}", "María Pérez")
