@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -284,6 +284,19 @@
               </div>
               <span class="text-[11px] text-neutral-500">Tasa automática desde Cotizave (ve-binance)</span>
             </div>
+            <!-- Tasa manual independiente para Zinli a Bs / USDT a Bs -->
+            <div class="card-surface p-5 flex flex-col gap-2 border-yellow-400/30">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Zinli / USDT a Bs</span>
+                <span class="text-[11px] font-bold text-yellow-300 bg-yellow-400/10 px-2 py-0.5 rounded-full">MANUAL</span>
+              </div>
+              <div class="flex items-baseline gap-1.5 mt-1">
+                <span class="text-sm font-bold text-neutral-400">Bs</span>
+                <input id="rateBsManualInput" type="number" step="0.01" min="0"
+                  class="tabular w-full bg-transparent text-2xl sm:text-3xl font-black text-[#ffd400] focus:outline-none border-b border-transparent focus:border-[#ffd400]" />
+              </div>
+              <span class="text-[11px] text-neutral-500">Tasa fija solo para Zinli a Bs y USDT a Bs. No cambia con Binance P2P.</span>
+            </div>
           </div>
 
           <div class="card-surface p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
@@ -568,10 +581,10 @@
           </div>
           <button id="applyCatRateSourceBtn" type="button"
             class="btn-press px-3.5 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/25 text-xs font-bold text-yellow-300">
-            Elegir tasa
+            Usar tasa Binance
           </button>
         </div>
-        <p class="text-[11px] text-neutral-500 -mt-2">Con Binance P2P la tasa se actualiza sola con la API. Solo aplica si "Paga en" es Bs.</p>
+        <p class="text-[11px] text-neutral-500 -mt-2">Manual: escribes y guardas tu propia tasa (queda fija). Binance P2P: se actualiza sola con la API. Solo aplica si "Paga en" es Bs.</p>
 
         <button type="submit" class="btn-press mt-2 w-full py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-sm">
           Guardar categoría
@@ -588,8 +601,26 @@
       const DEFAULT_SB_URL = "https://hiroyjazlxlabixbqisw.supabase.co";
       const DEFAULT_SB_KEY = "sb_publishable_6KuG7EeSL6fbK4JgFDb4EQ_W9vUI52L";
 
+      const SHARED_BS_CATEGORY_IDS = ["zinli-bs", "usdt-bs"];
+
+      function isSharedBsCategory(id) {
+        return SHARED_BS_CATEGORY_IDS.indexOf(String(id || "")) !== -1;
+      }
+
+      function applySharedBsRateToCategories() {
+        const manualRate = Number(state.bsManualRate) || 0;
+        if (!(manualRate > 0)) return;
+        state.categories = (state.categories || []).map(function (c) {
+          if (isSharedBsCategory(c.id)) {
+            return Object.assign({}, c, { rate: manualRate, rateSource: "manual" });
+          }
+          return c;
+        });
+      }
+
       const DEFAULT_STATE = {
         binanceRate: 1097.51,
+        bsManualRate: 1097.51,
         lastUpdated: "Sin actualizar",
         waNumber: "584120000000",
         autoUpdate: false,
@@ -714,6 +745,7 @@
           return;
         }
         try {
+          applySharedBsRateToCategories();
           const { error: settingsError } = await supabaseClient
             .from("app_settings")
             .upsert({
@@ -812,6 +844,13 @@
           }
           if (Array.isArray(catsRes.data)) {
             state.categories = catsRes.data.map(mapCategoryFromRow);
+            const sharedCats = state.categories.filter(function (c) { return isSharedBsCategory(c.id); });
+            const manualShared = sharedCats.find(function (c) { return c.rateSource === "manual" && Number(c.rate) > 0; });
+            if (manualShared) {
+              state.bsManualRate = Number(manualShared.rate) || state.bsManualRate;
+            } else if (sharedCats.length && Number(sharedCats[0].rate) > 0) {
+              state.bsManualRate = Number(sharedCats[0].rate);
+            }
           }
           if (Array.isArray(tiersRes.data)) {
             state.rateTiers = tiersRes.data.map(mapTierFromRow);
@@ -1032,6 +1071,7 @@
       // ================= SYNC UI =================
       function syncUiFromState() {
         document.getElementById("rateBinanceInput").value = Number(state.binanceRate).toFixed(2);
+        document.getElementById("rateBsManualInput").value = Number(state.bsManualRate || state.binanceRate || 0).toFixed(2);
         document.getElementById("lastUpdatedLabel").textContent = state.lastUpdated;
         document.getElementById("waNumberInput").value = state.waNumber;
         document.getElementById("waTemplateInput").value = state.waTemplate;
@@ -1173,6 +1213,7 @@
 
       document.getElementById("saveAllBtn").addEventListener("click", function () {
         state.binanceRate = Number(document.getElementById("rateBinanceInput").value) || state.binanceRate;
+        state.bsManualRate = Number(document.getElementById("rateBsManualInput").value) || state.bsManualRate;
         state.waNumber = document.getElementById("waNumberInput").value.trim() || state.waNumber;
         state.waTemplate = document.getElementById("waTemplateInput").value;
         state.categories = (state.categories || []).map(function (c) {
@@ -1522,14 +1563,15 @@
       }
 
       function applySelectedCatRate() {
-        const payUnit = document.getElementById("catPayUnitInput").value;
         const source = document.getElementById("catRateSourceInput").value;
         const rateInput = document.getElementById("catRateInput");
         const sourceVal = getSourceRateValue(source);
         if (sourceVal !== null) {
           rateInput.value = sourceVal.toFixed(2);
+          rateInput.readOnly = true;
         } else {
-          rateInput.value = payUnit === "Bs" ? Number(state.binanceRate).toFixed(2) : "1.00";
+          rateInput.readOnly = false;
+          rateInput.focus();
         }
       }
 
@@ -1541,8 +1583,9 @@
         const isBs = payUnit === "Bs";
 
         sourceSelect.disabled = !isBs;
-        applyBtn.disabled = !isBs;
         if (!isBs) sourceSelect.value = "manual";
+        const isManual = sourceSelect.value === "manual";
+        applyBtn.disabled = !isBs || isManual;
 
         const sourceVal = getSourceRateValue(sourceSelect.value);
         if (sourceVal !== null) {
@@ -1571,6 +1614,10 @@
           ? (cat.rateSource === "binance" || cat.rateSource === "bcv" || cat.rateSource === "paralelo" ? "binance" : "manual")
           : "manual";
         document.getElementById("catRateSourceInput").value = sourceValue;
+        if (cat && isSharedBsCategory(cat.id)) {
+          document.getElementById("catRateSourceInput").value = "manual";
+          document.getElementById("catRateInput").value = Number(state.bsManualRate || cat.rate || 1);
+        }
         syncCategoryRateSourceUi();
         pendingCatImage = cat ? (cat.image || "") : "";
         pendingCatFile = null;
@@ -1623,8 +1670,9 @@
         const submitBtn = ev.target.querySelector('button[type="submit"]');
         const existingId = document.getElementById("catIdInput").value;
         const payUnit = document.getElementById("catPayUnitInput").value;
-        const rateSource = payUnit === "Bs" ? document.getElementById("catRateSourceInput").value : "manual";
-        const sourceRate = getSourceRateValue(rateSource);
+        const sharedBs = isSharedBsCategory(existingId);
+        const rateSource = sharedBs ? "manual" : (payUnit === "Bs" ? document.getElementById("catRateSourceInput").value : "manual");
+        const sourceRate = sharedBs ? null : getSourceRateValue(rateSource);
         const item = {
           id: existingId || "cat-" + Date.now(),
           name: document.getElementById("catNameInput").value.trim(),
@@ -1636,6 +1684,9 @@
           rateSource: rateSource
         };
 
+        if (isSharedBsCategory(item.id) && Number(item.rate) > 0) {
+          state.bsManualRate = Number(item.rate);
+        }
         const previousItem = existingId ? state.categories.find((c) => c.id === existingId) : null;
         const previousImage = previousItem ? (previousItem.image || "") : "";
 
