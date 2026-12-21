@@ -286,6 +286,20 @@
       margin-top: clamp(8px, 2vh, 20px);
     }
 
+    @media (max-width: 899px) {
+      .hero-copy {
+        transform: translateY(clamp(24px, 7svh, 72px));
+      }
+
+      .composition {
+        transform: translateY(clamp(32px, 9svh, 88px));
+      }
+
+      .composition .orbit-stage {
+        transform: translateY(clamp(20px, 5svh, 52px));
+      }
+    }
+
     /* Desktop: texto a la izquierda, tarjeta + mano + decoración a la derecha */
     @media (min-width: 900px) {
       .hero {
@@ -1791,7 +1805,7 @@
 
       function prefersReducedMotion() {
         return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      }
+      } 
 
       function animateEl(el, keyframes, options) {
         if (!el || typeof el.animate !== "function" || prefersReducedMotion()) {
