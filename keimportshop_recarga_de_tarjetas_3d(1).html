@@ -1,0 +1,2528 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keimportshop — Recarga de Tarjetas</title>
+  <link rel="icon" type="image/png" href="Logo%20sin%20nombre.png" />
+  <link rel="apple-touch-icon" href="Logo%20sin%20nombre.png" />
+  <!-- Supabase JS v2 (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* =========================================
+       TOKENS DE DISEÑO (AMARILLO + NEGRO)
+       ========================================= */
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --surface-elevated: #181818;
+      --yellow: #facc15;
+      --yellow-bright: #ffd400;
+      --yellow-hover: #eab308;
+      --yellow-soft: rgba(250, 204, 21, 0.14);
+      --border: rgba(250, 204, 21, 0.26);
+      --text: #fafafa;
+      --muted: #a3a3a3;
+      --card-w: min(390px, 72vw, 44svh);
+      --card-radius: clamp(14px, 2.4vw, 22px);
+      --card-hand-gap: -26px;
+      --hand-z: 2;
+      --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+      --ease-press: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      min-height: 100svh;
+      overflow-x: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* =========================================
+       NAVBAR SUPERIOR FIJA
+       ========================================= */
+    .navbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px clamp(14px, 4vw, 40px);
+      background: rgba(10, 10, 10, 0.86);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--yellow-bright);
+      font-weight: 900;
+      font-size: clamp(0.9rem, 2.4vw, 1.15rem);
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--yellow-bright);
+      box-shadow: 0 0 12px var(--yellow-bright);
+      flex-shrink: 0;
+      animation: dotPulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.72; }
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-subtle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 180ms ease, border-color 180ms ease, transform 120ms var(--ease-press);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-subtle:hover {
+        background: var(--yellow-soft);
+        border-color: var(--yellow);
+      }
+    }
+
+    .btn-yellow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--yellow-bright);
+      color: #0a0a0a;
+      font-size: 0.88rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      text-decoration: none;
+      box-shadow: 0 8px 24px rgba(250, 204, 21, 0.28);
+      transition: background 180ms ease, transform 120ms var(--ease-press), box-shadow 200ms ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .btn-yellow:hover {
+        background: var(--yellow-hover);
+        transform: translateY(-1px);
+        box-shadow: 0 12px 30px rgba(250, 204, 21, 0.42);
+      }
+    }
+
+    .btn-subtle:active,
+    .btn-yellow:active,
+    .close-btn:active,
+    .file-btn:active,
+    .mini-btn:active,
+    .reset-all:active,
+    .stepper-btn:active,
+    .option-card:active,
+    .break-ui-btn:active,
+    .qa-toggle-btn:active {
+      transform: scale(0.97) !important;
+      transition-duration: 120ms;
+      transition-timing-function: var(--ease-press);
+    }
+
+    /* =========================================
+       HERO PRINCIPAL (100svh LIMPIO)
+       ========================================= */
+    .hero {
+      position: relative;
+      height: 100svh;
+      min-height: 0;
+      width: 100%;
+      padding: 22px 16px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(250, 204, 21, 0.16) 0%, rgba(250, 204, 21, 0.04) 38%, transparent 68%),
+        linear-gradient(180deg, #0d0d0d 0%, #050505 100%);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, rgba(10, 10, 10, 0.22) 0%, rgba(10, 10, 10, 0.72) 86%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: url("Logo%20sin%20nombre.png");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: min(68vmin, 720px) auto;
+      opacity: 0.18;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    @media (max-width: 520px) {
+      .hero::after {
+        background-size: min(82vmin, 420px) auto;
+        opacity: 0.16;
+      }
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 5;
+      flex-shrink: 0;
+      text-align: center;
+      max-width: min(720px, 94vw);
+      margin-top: clamp(8px, 2.5vh, 24px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(10px, 1.4vh, 16px);
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(2.15rem, min(5.4vw, 9svh), 8rem);
+      font-weight: 900;
+      line-height: 1.03;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .hero-copy h1 span {
+      color: var(--yellow-bright);
+    }
+
+    .hero-copy p {
+      font-size: clamp(1rem, min(1.9vw, 2.6svh), 1.55rem);
+      color: var(--muted);
+      line-height: 1.4;
+      max-width: min(560px, 94vw);
+    }
+
+    .hero-cta {
+      margin-top: 6px;
+      padding: clamp(12px, 1.4vh, 17px) clamp(26px, 2.4vw, 40px);
+      font-size: clamp(0.98rem, min(1.5vw, 2.2svh), 1.3rem);
+    }
+
+    /* Entrada del texto del hero al cargar (una sola vez) */
+    @keyframes heroTextIn {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-copy > h1,
+    .hero-copy > p,
+    .hero-copy > .hero-cta {
+      animation: heroTextIn 450ms var(--ease-out-expo) backwards;
+    }
+
+    .hero-copy > h1 { animation-delay: 0ms; }
+    .hero-copy > p { animation-delay: 60ms; }
+    .hero-copy > .hero-cta { animation-delay: 120ms; }
+
+    /* Composición única: Tarjeta arriba + Mano abajo */
+    .composition {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      margin-top: clamp(8px, 2vh, 20px);
+    }
+
+    /* Desktop: texto a la izquierda, tarjeta + mano + decoración a la derecha */
+    @media (min-width: 900px) {
+      .hero {
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: space-between;
+        gap: clamp(24px, 4vw, 64px);
+        padding: 22px clamp(28px, 5vw, 80px) 0;
+      }
+
+      .hero-copy {
+        align-self: center;
+        align-items: flex-start;
+        text-align: left;
+        max-width: min(760px, 50vw);
+        margin-top: 0;
+      }
+
+      .composition {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        margin-top: 0;
+      }
+
+      .composition .hand-wrap {
+        max-height: 300px;
+      }
+    }
+
+    /* Decoración orbital detrás de la tarjeta */
+    .orbit-stage {
+      position: relative;
+      z-index: 3;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      width: var(--card-w);
+      margin-bottom: var(--card-hand-gap);
+    }
+
+    .orbit-backdrop {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: clamp(270px, 84vw, 500px);
+      height: clamp(270px, 84vw, 500px);
+      pointer-events: none;
+      z-index: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .orbit-glow {
+      position: absolute;
+      width: 72%;
+      height: 72%;
+      border-radius: 50%;
+      background: radial-gradient(
+        circle,
+        rgba(250, 204, 21, 0.18) 0%,
+        rgba(250, 204, 21, 0.05) 45%,
+        transparent 72%
+      );
+      filter: blur(8px);
+    }
+
+    .orbit-ring {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .orbit-ring--inner {
+      width: 78%;
+      height: 78%;
+      border: 1px dashed rgba(250, 204, 21, 0.36);
+      animation: orbitSpinCW 24s linear infinite;
+    }
+
+    .orbit-ring--outer {
+      width: 100%;
+      height: 100%;
+      border: 1px solid rgba(250, 204, 21, 0.2);
+      animation: orbitSpinCCW 36s linear infinite;
+    }
+
+    .orbit-dot {
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--yellow-bright);
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.95), 0 0 22px rgba(250, 204, 21, 0.5);
+    }
+
+    .orbit-dot--sm {
+      width: 5px;
+      height: 5px;
+      opacity: 0.85;
+    }
+
+    .orbit-ring--inner .orbit-dot:nth-child(1) {
+      top: -3.5px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .orbit-ring--inner .orbit-dot:nth-child(2) {
+      bottom: -2.5px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .orbit-ring--outer .orbit-dot:nth-child(1) {
+      top: 50%;
+      right: -3.5px;
+      transform: translateY(-50%);
+    }
+
+    .orbit-ring--outer .orbit-dot:nth-child(2) {
+      top: 50%;
+      left: -2.5px;
+      transform: translateY(-50%);
+    }
+
+    @keyframes orbitSpinCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes orbitSpinCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    /* Escena 3D de la tarjeta */
+    .scene {
+      position: relative;
+      z-index: 2;
+      width: var(--card-w);
+      aspect-ratio: 1.586 / 1;
+      perspective: 1100px;
+      transform-style: preserve-3d;
+      animation: floatCard 4s ease-in-out infinite;
+      will-change: transform;
+    }
+
+    .card-3d {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      animation: spinCard 12s linear infinite;
+      cursor: pointer;
+      will-change: transform;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .scene:hover .card-3d {
+        animation-play-state: paused;
+      }
+    }
+
+    .scene:focus-within .card-3d {
+      animation-play-state: paused;
+    }
+
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--card-radius);
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border: 1px solid rgba(250, 204, 21, 0.58);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.8),
+        0 0 34px rgba(250, 204, 21, 0.22);
+      background: #111111;
+    }
+
+    .face.back {
+      transform: rotateY(180deg);
+    }
+
+    .face-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      display: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .face-img.visible {
+      display: block;
+    }
+
+    .default-front {
+      width: 100%;
+      height: 100%;
+      padding: clamp(16px, 4vw, 26px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background:
+        radial-gradient(circle at 86% 18%, rgba(250, 204, 21, 0.44) 0%, transparent 48%),
+        linear-gradient(125deg, #0a0a0a 0%, #171717 58%, #2a2305 100%);
+    }
+
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chip {
+      width: clamp(32px, 8vw, 44px);
+      height: clamp(24px, 6vw, 32px);
+      border-radius: 6px;
+      background: linear-gradient(135deg, #fef08a 0%, #facc15 55%, #a16207 100%);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      position: relative;
+    }
+
+    .chip::before {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border: 1px solid rgba(66, 32, 6, 0.55);
+      border-radius: 3px;
+    }
+
+    .card-brand {
+      font-weight: 900;
+      font-size: clamp(0.75rem, 2.2vw, 0.96rem);
+      letter-spacing: 0.08em;
+      color: var(--yellow-bright);
+    }
+
+    .card-number {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(0.95rem, 3.2vw, 1.32rem);
+      letter-spacing: 0.14em;
+      color: #ffffff;
+    }
+
+    .card-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(250, 204, 21, 0.85);
+    }
+
+    .card-value {
+      font-size: clamp(0.72rem, 2vw, 0.9rem);
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .default-back {
+      width: 100%;
+      height: 100%;
+      padding: clamp(16px, 4vw, 24px) 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background:
+        radial-gradient(circle at 20% 85%, rgba(250, 204, 21, 0.28) 0%, transparent 50%),
+        linear-gradient(135deg, #0a0a0a 0%, #171717 65%, #241f06 100%);
+    }
+
+    .mag-stripe {
+      width: 100%;
+      height: clamp(28px, 7vw, 42px);
+      background: #000000;
+      border-top: 1px solid rgba(250, 204, 21, 0.35);
+      border-bottom: 1px solid rgba(250, 204, 21, 0.35);
+    }
+
+    .cvv-bar {
+      margin: 0 clamp(16px, 4vw, 24px);
+      height: clamp(24px, 6vw, 32px);
+      border-radius: 4px;
+      background: repeating-linear-gradient(-45deg, #fef9c3, #fef9c3 6px, #fde047 6px, #fde047 12px);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 12px;
+      color: #0a0a0a;
+      font-family: ui-monospace, monospace;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    .back-footer {
+      padding: 0 clamp(16px, 4vw, 24px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--yellow-bright);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+
+    /* Mano única debajo de la tarjeta con bob suave */
+    .hand-wrap {
+      position: relative;
+      z-index: var(--hand-z);
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      line-height: 0;
+      pointer-events: none;
+      animation: handBob 4s ease-in-out infinite;
+      will-change: transform;
+    }
+
+    .hand-svg {
+      width: 100%;
+      height: auto;
+      max-height: 34svh;
+      display: block;
+    }
+
+    .hand-img {
+      width: auto;
+      height: 100%;
+      max-width: min(95vw, 760px);
+      max-height: 100%;
+      object-fit: contain;
+      object-position: bottom center;
+      transform: scale(1.3);
+      transform-origin: bottom center;
+      display: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    @media (min-width: 768px) {
+      .hand-img {
+        transform: scale(1.7);
+      }
+    }
+
+    .hand-img.visible {
+      display: block;
+    }
+
+    .hand-svg.hidden {
+      display: none;
+    }
+
+    @keyframes spinCard {
+      0% { transform: rotateZ(-20deg) rotateY(0deg); }
+      100% { transform: rotateZ(-20deg) rotateY(360deg); }
+    }
+
+    @keyframes floatCard {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+
+    @keyframes handBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(5px); }
+    }
+
+    /* =========================================
+       MODAL: COTIZAR RECARGA (100dvh, 2 PASOS)
+       ========================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      background: rgba(8, 8, 8, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      overflow: hidden;
+      will-change: opacity, backdrop-filter;
+    }
+
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+
+    .modal-backdrop::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: url("Logo%20sin%20nombre.png");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: min(72vmin, 760px) auto;
+      opacity: 0.14;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .modal {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100dvh;
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
+
+    .modal-header {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px clamp(16px, 4vw, 32px);
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 18, 18, 0.92);
+    }
+
+    .modal-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .modal-back-btn {
+      flex-shrink: 0;
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      padding: 0 2px 3px 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(250, 204, 21, 0.08);
+      color: var(--yellow-bright);
+      font-size: 1.7rem;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 160ms ease, border-color 160ms ease, transform 120ms var(--ease-press);
+    }
+
+    .modal-back-btn[hidden] {
+      display: none;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .modal-back-btn:hover {
+        background: var(--yellow-bright);
+        border-color: var(--yellow-bright);
+        color: #0b0b0b;
+      }
+    }
+
+    .close-btn {
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 1.6rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms var(--ease-press);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .close-btn:hover {
+        background: var(--yellow-soft);
+        border-color: var(--yellow-bright);
+        color: var(--yellow-bright);
+      }
+    }
+
+    .step-progress {
+      position: relative;
+      width: 100%;
+      max-width: 460px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .step-progress::before {
+      content: "";
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 50%;
+      height: 3px;
+      transform: translateY(-50%);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .step-progress-fill {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      height: 3px;
+      width: 0;
+      transform: translateY(-50%);
+      border-radius: 999px;
+      background: var(--yellow-bright);
+      transition: width 280ms var(--ease-out, ease);
+      z-index: 1;
+    }
+
+    .step-dot {
+      position: relative;
+      z-index: 2;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #151515;
+      border: 2px solid rgba(250, 204, 21, 0.3);
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      transition: background 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms ease;
+    }
+
+    .step-dot.is-active {
+      background: var(--yellow-bright);
+      border-color: var(--yellow-bright);
+      color: #0b0b0b;
+      transform: scale(1.12);
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.16);
+    }
+
+    .step-dot.is-done {
+      background: #2a2208;
+      border-color: var(--yellow-bright);
+      color: var(--yellow-bright);
+    }
+
+    .modal-step-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--yellow-soft);
+      border: 1px solid var(--border);
+      color: var(--yellow-bright);
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: clamp(14px, 3vw, 28px);
+      padding-bottom: clamp(18px, 4vw, 36px);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .step-panel {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+      will-change: transform, opacity;
+    }
+
+    .step-panel.is-active {
+      display: flex;
+    }
+
+    #step1Panel.is-active {
+      flex: 1;
+      min-height: 0;
+      gap: 12px;
+    }
+
+    .step-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-heading h3 {
+      font-size: clamp(1.1rem, 2.5vw, 1.45rem);
+      font-weight: 800;
+    }
+
+    .step-heading p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .options-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(118px, 1fr);
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    @media (min-width: 640px) {
+      .options-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+    }
+
+    .option-card {
+      position: relative;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: stretch;
+      text-align: left;
+      padding: clamp(10px, 1.4vw, 15px);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 180ms ease, background 180ms ease, transform 120ms var(--ease-press);
+      will-change: transform, opacity;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .option-card:hover {
+        border-color: var(--yellow-bright);
+        background: var(--surface-elevated);
+        transform: translateY(-2px);
+      }
+    }
+
+    .option-media {
+      position: relative;
+      width: 100%;
+      flex: 1 1 0;
+      min-height: 44px;
+      max-height: min(40vh, 340px);
+      border-radius: 12px;
+      background: #0b0b0b;
+      border: 1px solid rgba(250, 204, 21, 0.2);
+      overflow: hidden;
+      margin-bottom: clamp(6px, 1vw, 10px);
+    }
+
+    .option-media img {
+      position: absolute;
+      inset: clamp(5px, 1vw, 10px);
+      width: calc(100% - clamp(10px, 2vw, 20px));
+      height: calc(100% - clamp(10px, 2vw, 20px));
+      object-fit: contain;
+      object-position: center;
+      display: block;
+      max-width: none;
+      max-height: none;
+    }
+
+    .option-badge {
+      width: clamp(34px, 5vw, 48px);
+      height: clamp(34px, 5vw, 48px);
+      border-radius: 14px;
+      background: var(--yellow-soft);
+      border: 1px solid var(--border);
+      color: var(--yellow-bright);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 0.9rem;
+      letter-spacing: 0.04em;
+    }
+
+    .option-title {
+      width: 100%;
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+
+    .option-rate {
+      margin-top: 4px;
+      font-size: 0.82rem;
+      color: var(--yellow-bright);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      border-radius: 18px;
+      border: 1px dashed var(--border);
+      background: var(--surface);
+      text-align: center;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .quote-layout {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .quote-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .selected-banner {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .selected-thumb {
+      width: 64px;
+      height: 46px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b0b0b;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .selected-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .stepper-row {
+      display: grid;
+      grid-template-columns: 52px 1fr 52px;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .stepper-btn {
+      height: 52px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--yellow-bright);
+      font-size: 1.4rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 180ms ease, border-color 180ms ease, transform 120ms var(--ease-press);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .stepper-btn:hover {
+        background: var(--yellow-soft);
+        border-color: var(--yellow-bright);
+      }
+    }
+
+    .stepper-input {
+      width: 100%;
+      height: 52px;
+      text-align: center;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #0a0a0a;
+      color: var(--text);
+      font-size: 1.2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      will-change: transform;
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+
+    .stepper-input::-webkit-inner-spin-button,
+    .stepper-input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .stepper-input:focus {
+      border-color: var(--yellow-bright);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.18);
+    }
+
+    .summary-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .summary-line strong {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    .summary-total {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .summary-total span {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .summary-total strong {
+      font-size: clamp(1.3rem, 3.2vw, 1.85rem);
+      font-weight: 900;
+      color: var(--yellow-bright);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+      will-change: transform;
+    }
+
+    .step-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .step-actions .btn-subtle {
+      padding: 13px 18px;
+    }
+
+    .step-actions .btn-yellow {
+      flex: 1;
+      min-width: 220px;
+      padding: 13px 20px;
+    }
+
+    /* Paso 3: Formulario de pedido */
+    .order-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .section-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--yellow-bright);
+      color: #0a0a0a;
+      font-size: 0.78rem;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .section-head h3 {
+      font-size: 1rem;
+      font-weight: 800;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .field-hint {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .field-input,
+    .field-textarea {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #0a0a0a;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.92rem;
+      padding: 11px 13px;
+      outline: none;
+      transition: border-color 180ms ease, box-shadow 180ms ease;
+    }
+
+    .field-textarea {
+      min-height: 82px;
+      resize: vertical;
+    }
+
+    .field-input:focus,
+    .field-textarea:focus {
+      border-color: var(--yellow-bright);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.16);
+    }
+
+    .payment-box {
+      padding: 14px;
+      border-radius: 14px;
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .payment-box-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      font-weight: 800;
+    }
+
+    .payment-box-row strong {
+      color: var(--yellow-bright);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.05rem;
+    }
+
+    .bs-amount {
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .field-error {
+      font-size: 0.78rem;
+      color: #f87171;
+      display: none;
+    }
+
+    .field-error.is-visible {
+      display: block;
+    }
+
+    @media (max-width: 520px) {
+      .btn-subtle span {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .brand-dot,
+      .scene,
+      .hand-wrap {
+        animation: none !important;
+      }
+    }
+    .app-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      z-index: 10000;
+      background: rgba(250, 204, 21, 0.14);
+      overflow: hidden;
+      opacity: 1;
+      transition: opacity 250ms ease;
+    }
+
+    .app-progress span {
+      display: block;
+      width: 40%;
+      height: 100%;
+      background: var(--yellow-bright);
+      border-radius: 0 999px 999px 0;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.8);
+      animation: progressSlide 1100ms ease-in-out infinite;
+    }
+
+    .app-progress.is-hidden {
+      opacity: 0;
+    }
+
+    @keyframes progressSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .app-progress span { animation: none; width: 100%; opacity: 0.6; }
+    }
+
+    .app-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #050505;
+      display: grid;
+      place-items: center;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 350ms ease, visibility 350ms ease;
+    }
+
+    .app-loader.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .app-loader-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      color: var(--yellow-bright);
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      font-size: 0.82rem;
+    }
+
+    .app-loader-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 3px solid rgba(250, 204, 21, 0.22);
+      border-top-color: var(--yellow-bright);
+      animation: loaderSpin 800ms linear infinite;
+    }
+
+    @keyframes loaderSpin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .app-loader-dot { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Barra de progreso amarilla superior -->
+  <div id="appProgress" class="app-progress" aria-hidden="true"><span></span></div>
+
+  <!-- Pantalla de carga: cubre el contenido hasta que llegan los datos de Supabase -->
+  <div id="appLoader" class="app-loader" role="status" aria-label="Cargando">
+    <div class="app-loader-inner">
+      <div class="app-loader-dot" aria-hidden="true"></div>
+      <span>KEIMPORTSHOP</span>
+    </div>
+  </div>
+
+  <!-- Hero principal -->
+  <main class="hero" id="top">
+    <section class="hero-copy">
+      <h1>Recargas al instante con <span>Keimportshop</span></h1>
+      <p>Zinli, USDT, Wally, Mony y conversiones a Bs con tasa clara y atención directa.</p>
+      <button class="btn-yellow hero-cta" type="button" id="openQuoteHeroBtn">Cotizar ahora</button>
+    </section>
+
+    <section class="composition" aria-label="Tarjeta 3D giratoria sobre mano">
+      <div class="orbit-stage">
+        <div class="orbit-backdrop" aria-hidden="true">
+          <div class="orbit-glow"></div>
+          <div class="orbit-ring orbit-ring--inner">
+            <span class="orbit-dot"></span>
+            <span class="orbit-dot orbit-dot--sm"></span>
+          </div>
+          <div class="orbit-ring orbit-ring--outer">
+            <span class="orbit-dot"></span>
+            <span class="orbit-dot orbit-dot--sm"></span>
+          </div>
+        </div>
+
+        <div class="scene">
+          <div class="card-3d" id="card3d" tabindex="0" title="Pasa el cursor o enfoca para pausar">
+            <div class="face front">
+              <img class="face-img" id="cardFrontImg" alt="Frente de tarjeta Keimportshop" />
+              <div class="default-front" id="cardFrontDefault">
+                <div class="card-row">
+                  <div class="chip"></div>
+                  <span class="card-brand">KEIMPORTSHOP</span>
+                </div>
+                <div class="card-number">•••• •••• •••• 2026</div>
+                <div class="card-row">
+                  <div>
+                    <div class="card-label">Titular</div>
+                    <div class="card-value">RECARGA VIP</div>
+                  </div>
+                  <div>
+                    <div class="card-label">Tasa</div>
+                    <div class="card-value">En vivo</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="face back">
+              <img class="face-img" id="cardBackImg" alt="Reverso de tarjeta Keimportshop" />
+              <div class="default-back" id="cardBackDefault">
+                <div class="mag-stripe"></div>
+                <div class="cvv-bar">CVV •••</div>
+                <div class="back-footer">
+                  <span>KEIMPORTSHOP</span>
+                  <span>24/7</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mano única debajo de la tarjeta -->
+      <div class="hand-wrap" id="handWrap">
+        <img class="hand-img" id="handImg" alt="Mano sosteniendo la tarjeta" />
+        <svg class="hand-svg" id="handSvg" viewBox="0 0 420 210" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="handGrad" x1="210" y1="10" x2="210" y2="210" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FACC15" stop-opacity="0.34" />
+              <stop offset="45%" stop-color="#1A1A1A" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="#090909" stop-opacity="1" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M126 210C128 164 114 132 98 106C88 90 92 72 106 67C120 62 135 72 145 92L157 52C162 34 180 28 193 36C205 43 209 58 206 76L220 34C226 17 245 14 257 24C268 33 269 49 262 69L276 46C286 31 305 31 314 44C323 57 318 76 305 97C286 128 279 164 282 210H126Z"
+            fill="url(#handGrad)"
+            stroke="rgba(250, 204, 21, 0.45)"
+            stroke-width="1.5"
+          />
+        </svg>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Cotizar (100dvh, estrictamente oculto hasta abrir) -->
+  <div class="modal-backdrop" id="quoteModalBackdrop" aria-hidden="true">
+    <div class="modal" id="quoteModalPanel" role="dialog" aria-modal="true" aria-label="Cotizar recarga Keimportshop">
+      <div class="modal-header">
+        <div class="modal-header-top">
+          <div class="modal-header-left">
+            <button class="modal-back-btn" type="button" id="modalBackBtn" aria-label="Volver al paso anterior" hidden>&#8249;</button>
+            <strong style="color: var(--yellow-bright); font-size: 1rem;">Cotizar recarga</strong>
+            <span class="modal-step-pill" id="modalStepPill">Paso 1 de 3</span>
+          </div>
+          <button class="close-btn" type="button" id="closeQuoteModalBtn" aria-label="Cerrar modal">&times;</button>
+        </div>
+        <div class="step-progress" id="modalProgress" role="progressbar" aria-label="Progreso de la cotización" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1">
+          <div class="step-progress-fill" id="modalProgressFill"></div>
+          <span class="step-dot is-active" data-step="1" aria-hidden="true">1</span>
+          <span class="step-dot" data-step="2" aria-hidden="true">2</span>
+          <span class="step-dot" data-step="3" aria-hidden="true">3</span>
+        </div>
+      </div>
+
+      <div class="modal-scroll">
+        <!-- Paso 1: Elegir servicio -->
+        <section class="step-panel is-active" id="step1Panel">
+          <div class="step-heading">
+            <h3>Elige qué deseas comprar</h3>
+            <p>Selecciona un cuadro para ver la tasa y calcular el total.</p>
+          </div>
+          <div class="options-grid" id="optionsGrid"></div>
+        </section>
+
+        <!-- Paso 2: Cantidad y tasa -->
+        <section class="step-panel" id="step2Panel">
+          <div class="quote-layout">
+            <div class="quote-card">
+              <div class="selected-banner">
+                <div class="selected-thumb" id="selectedThumb"></div>
+                <div>
+                  <div class="card-label">Servicio elegido</div>
+                  <h3 id="selectedServiceTitle" style="font-size: 1.25rem; font-weight: 900;">Zinli</h3>
+                </div>
+              </div>
+
+              <div>
+                <div class="card-label" style="margin-bottom: 8px;">Monto neto a comprar (USD)</div>
+                <div class="stepper-row">
+                  <button class="stepper-btn" type="button" id="qtyMinusBtn" aria-label="Restar monto">&minus;</button>
+                  <input class="stepper-input" type="number" id="qtyInput" min="0.01" step="0.01" value="1" />
+                  <button class="stepper-btn" type="button" id="qtyPlusBtn" aria-label="Sumar monto">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="quote-card">
+              <div class="summary-line">
+                <span>Cantidad</span>
+                <strong id="summaryQty">1 USD</strong>
+              </div>
+              <div class="summary-line">
+                <span>Tasa / comisión</span>
+                <strong id="summaryRate">—</strong>
+              </div>
+              <div class="summary-line">
+                <span>Tasa aplicada</span>
+                <strong id="summaryAppliedRate">—</strong>
+              </div>
+              <div class="summary-total">
+                <span>Total a pagar</span>
+                <div>
+                  <strong id="summaryTotal">—</strong>
+                  <div class="bs-amount" id="summaryTotalBs">Bs 0,00</div>
+                </div>
+              </div>
+
+              <div class="step-actions">
+                <button class="btn-subtle" type="button" id="backToStep1Btn">Cambiar opción</button>
+                <button class="btn-yellow" type="button" id="goToStep3Btn">
+                  Cotizar por WhatsApp
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Paso 3: Tu pedido -->
+        <section class="step-panel" id="step3Panel">
+          <div class="step-heading">
+            <h3>Tu pedido</h3>
+            <p>Completa tus datos para confirmar y enviarte el mensaje por WhatsApp.</p>
+          </div>
+
+          <div class="order-grid">
+            <!-- Columna izquierda: 1 Resumen + 4 Pago + Nota -->
+            <div style="display: flex; flex-direction: column; gap: 16px;">
+              <div class="quote-card">
+                <div class="section-head">
+                  <span class="section-num">1</span>
+                  <h3>Resumen</h3>
+                </div>
+
+                <div class="summary-line">
+                  <span id="orderItemLabel">1 × 01. Zinli</span>
+                  <strong id="orderItemUsd">$ 0,00</strong>
+                </div>
+                <div class="summary-line">
+                  <span>Subtotal</span>
+                  <strong id="orderSubtotalUsd">$ 0,00</strong>
+                </div>
+                <div class="summary-line">
+                  <span>Tasa aplicada</span>
+                  <strong id="orderAppliedRate">—</strong>
+                </div>
+                <div class="summary-total">
+                  <span>Total</span>
+                  <div>
+                    <strong id="orderTotalUsd">$ 0,00</strong>
+                    <div class="bs-amount" id="orderTotalBs">Bs 0,00</div>
+                  </div>
+                </div>
+
+                <button class="btn-subtle" type="button" id="changeProductsBtn" style="align-self: flex-start;">
+                  Cambiar productos
+                </button>
+              </div>
+
+              <div class="quote-card">
+                <div class="section-head">
+                  <span class="section-num">4</span>
+                  <h3>Pago</h3>
+                </div>
+
+                <div class="payment-box">
+                  <div class="payment-box-row">
+                    <span>Pago Bancamiga</span>
+                    <strong id="orderPayBs">Bs 0,00</strong>
+                  </div>
+                  <p class="field-hint">
+                    Al confirmar apartamos tu mercancía por 15 minutos mientras pagas.
+                  </p>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label" for="orderNoteInput">Nota</label>
+                  <textarea
+                    class="field-textarea"
+                    id="orderNoteInput"
+                    placeholder="Alguna indicación adicional para tu pedido (opcional)"
+                  ></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Columna derecha: 2 Tus datos -->
+            <div class="quote-card">
+              <div class="section-head">
+                <span class="section-num">2</span>
+                <h3>Tus datos</h3>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="customerNameInput">Nombre y apellido</label>
+                <input
+                  class="field-input"
+                  type="text"
+                  id="customerNameInput"
+                  placeholder="Ej: María Pérez"
+                  autocomplete="name"
+                />
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="customerPhoneInput">WhatsApp</label>
+                <input
+                  class="field-input"
+                  type="tel"
+                  id="customerPhoneInput"
+                  placeholder="Ej: 0412 000 0000"
+                  autocomplete="tel"
+                />
+                <span class="field-hint">Por aquí te avisamos del pedido.</span>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label" for="customerIdInput">Cédula o RIF</label>
+                <input
+                  class="field-input"
+                  type="text"
+                  id="customerIdInput"
+                  placeholder="Ej: V-12345678 (opcional)"
+                />
+                <span class="field-hint">Solo si quieres que salga en tu nota de entrega.</span>
+              </div>
+
+              <p class="field-error" id="orderFormError">
+                Por favor ingresa tu nombre y apellido y tu número de WhatsApp.
+              </p>
+
+              <div class="step-actions">
+                <button class="btn-subtle" type="button" id="backToStep2Btn">Volver</button>
+                <button class="btn-yellow" type="button" id="confirmWhatsappBtn">
+                  Confirmar pedido por WhatsApp
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ============================================================
+      // Configuración de Supabase
+      // Reemplaza con los valores de tu proyecto (Project Settings > API).
+      // La "anon public" key es segura para exponerla en el front público.
+      // ============================================================
+      const SUPABASE_URL = "https://hiroyjazlxlabixbqisw.supabase.co";
+      const SUPABASE_ANON_KEY = "sb_publishable_6KuG7EeSL6fbK4JgFDb4EQ_W9vUI52L";
+
+      const FALLBACK_WHATSAPP_NUMBER = "584120000000";
+
+      function normalizeWhatsAppNumber(value) {
+        let digits = String(value || "").replace(/\D/g, "");
+        if (digits.indexOf("00") === 0) digits = digits.slice(2);
+        if (/^0\d{10}$/.test(digits)) digits = "58" + digits.slice(1);
+        return digits;
+      }
+
+      // Datos que se cargan dinámicamente desde Supabase
+      let SERVICES = [];
+      let RATE_TIERS = [];
+      let APP_SETTINGS = null;
+      let WHATSAPP_NUMBER = FALLBACK_WHATSAPP_NUMBER;
+      let BS_PER_USD = 0;
+      let sbClient = null;
+
+      const ASSET_SLOTS = [
+        { key: "fondo", label: "Fondo de pantalla" },
+        { key: "frente", label: "Tarjeta — Frente" },
+        { key: "reverso", label: "Tarjeta — Reverso" },
+        { key: "mano", label: "Mano (PNG transparente)" }
+      ];
+
+      // Estado del cotizador
+      let selectedService = null;
+      let quantity = 1;
+      let activeRate = 1;
+
+      // Referencias DOM
+      const heroEl = document.querySelector(".hero");
+      const cardFrontImg = document.getElementById("cardFrontImg");
+      const cardFrontDefault = document.getElementById("cardFrontDefault");
+      const cardBackImg = document.getElementById("cardBackImg");
+      const cardBackDefault = document.getElementById("cardBackDefault");
+      const handImg = document.getElementById("handImg");
+      const handSvg = document.getElementById("handSvg");
+
+      const quoteModalBackdrop = document.getElementById("quoteModalBackdrop");
+      const quoteModalPanel = document.getElementById("quoteModalPanel");
+      const modalStepPill = document.getElementById("modalStepPill");
+      const modalBackBtn = document.getElementById("modalBackBtn");
+      const modalProgress = document.getElementById("modalProgress");
+      const modalProgressFill = document.getElementById("modalProgressFill");
+      const stepDots = Array.from(document.querySelectorAll("#modalProgress .step-dot"));
+      function setModalProgress(step) {
+        if (modalBackBtn) modalBackBtn.hidden = step === 1;
+        if (modalProgress) modalProgress.setAttribute("aria-valuenow", String(step));
+        if (modalProgressFill) modalProgressFill.style.width = (((step - 1) / 2) * 100) + "%";
+        stepDots.forEach(function (dot) {
+          const n = Number(dot.dataset.step);
+          dot.classList.toggle("is-active", n === step);
+          dot.classList.toggle("is-done", n < step);
+        });
+      }
+      const step1Panel = document.getElementById("step1Panel");
+      const step2Panel = document.getElementById("step2Panel");
+      const step3Panel = document.getElementById("step3Panel");
+      const optionsGrid = document.getElementById("optionsGrid");
+
+      const selectedThumb = document.getElementById("selectedThumb");
+      const selectedServiceTitle = document.getElementById("selectedServiceTitle");
+      const qtyInput = document.getElementById("qtyInput");
+      const summaryQty = document.getElementById("summaryQty");
+      const summaryRate = document.getElementById("summaryRate");
+      const summaryAppliedRate = document.getElementById("summaryAppliedRate");
+      const summaryTotal = document.getElementById("summaryTotal");
+      const summaryTotalBs = document.getElementById("summaryTotalBs");
+
+      // Referencias Paso 3
+      const orderItemLabel = document.getElementById("orderItemLabel");
+      const orderItemUsd = document.getElementById("orderItemUsd");
+      const orderSubtotalUsd = document.getElementById("orderSubtotalUsd");
+      const orderTotalUsd = document.getElementById("orderTotalUsd");
+      const orderTotalBs = document.getElementById("orderTotalBs");
+      const orderAppliedRate = document.getElementById("orderAppliedRate");
+      const orderPayBs = document.getElementById("orderPayBs");
+      const customerNameInput = document.getElementById("customerNameInput");
+      const customerPhoneInput = document.getElementById("customerPhoneInput");
+      const customerIdInput = document.getElementById("customerIdInput");
+      const orderNoteInput = document.getElementById("orderNoteInput");
+      const orderFormError = document.getElementById("orderFormError");
+
+      function prefersReducedMotion() {
+        return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      }
+
+      function animateEl(el, keyframes, options) {
+        if (!el || typeof el.animate !== "function" || prefersReducedMotion()) {
+          return null;
+        }
+        return el.animate(keyframes, options);
+      }
+
+      function applyHeroAssets() {
+        heroEl.style.backgroundImage = 'url("background.jpeg")';
+        heroEl.style.backgroundSize = "cover";
+        heroEl.style.backgroundPosition = "center";
+        heroEl.style.backgroundRepeat = "no-repeat";
+
+        cardFrontImg.src = "Binance.png";
+        cardFrontImg.classList.add("visible");
+        cardFrontDefault.style.display = "none";
+
+        cardBackImg.src = "Binance.png";
+        cardBackImg.classList.add("visible");
+        cardBackDefault.style.display = "none";
+
+        handImg.src = "mano.webp";
+        handImg.classList.add("visible");
+        handSvg.classList.add("hidden");
+      }
+
+      async function loadRemoteData() {
+        if (!window.supabase) throw new Error("Supabase JS no está cargado.");
+        if (SUPABASE_URL.indexOf("TU-PROYECTO") !== -1) {
+          throw new Error("Configura SUPABASE_URL y SUPABASE_ANON_KEY.");
+        }
+        const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        sbClient = sb;
+        const results = await Promise.all([
+          sb.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+          sb.from("categories").select("*").order("sort_order", { ascending: true }),
+          sb.from("rate_tiers").select("*")
+        ]);
+        const settingsRes = results[0];
+        const catsRes = results[1];
+        const tiersRes = results[2];
+        if (settingsRes.error) throw settingsRes.error;
+        if (catsRes.error) throw catsRes.error;
+        if (tiersRes.error) throw tiersRes.error;
+
+        APP_SETTINGS = settingsRes.data || null;
+        if (APP_SETTINGS) {
+          WHATSAPP_NUMBER = normalizeWhatsAppNumber(APP_SETTINGS.wa_number || FALLBACK_WHATSAPP_NUMBER);
+          BS_PER_USD = Number(APP_SETTINGS.binance_rate) || Number(APP_SETTINGS.paralelo_rate) || 0;
+        }
+
+        SERVICES = (catsRes.data || []).map(function (c) {
+          return {
+            id: c.id,
+            name: c.name,
+            badge: c.badge,
+            rate: Number(c.rate) || 0,
+            payUnit: c.pay_unit || "USD",
+            buyUnit: c.buy_unit || "USD",
+            image: c.image_url || "",
+            rateSource: c.rate_source || "manual"
+          };
+        });
+        RATE_TIERS = tiersRes.data || [];
+      }
+
+      function getAutoRate() {
+        if (!APP_SETTINGS) return 0;
+        return Number(APP_SETTINGS.binance_rate) || Number(APP_SETTINGS.paralelo_rate) || Number(APP_SETTINGS.bcv_rate) || 0;
+      }
+
+      function getServiceRate(service) {
+        if (!service) return 1;
+        if (service.rateSource === "binance" || service.rateSource === "bcv" || service.rateSource === "paralelo") {
+          return getAutoRate() || Number(service.rate) || 1;
+        }
+        return Number(service.rate) || 1;
+      }
+
+      function getBsPerUsdFor(service) {
+        if (APP_SETTINGS) {
+          const autoRate = getAutoRate();
+          if (autoRate > 0) return autoRate;
+        }
+        return BS_PER_USD;
+      }
+
+      function resolveCharge(service, qty) {
+        if (!service) return { charge: 1, type: "rate" };
+        const matches = RATE_TIERS.filter(function (t) {
+          const cat = String(t.category_id || "all");
+          const min = Number(t.min_qty);
+          const max = Number(t.max_qty);
+          const tierType = t.charge_type || "rate";
+          const appliesAll = cat === "all" && (service.payUnit === "USD" || tierType !== "rate");
+          return (cat === service.id || appliesAll) && qty >= min && qty <= max;
+        });
+        matches.sort(function (a, b) {
+          return (a.category_id === "all" ? 1 : 0) - (b.category_id === "all" ? 1 : 0);
+        });
+        if (matches.length) {
+          return {
+            charge: Number(matches[0].charge) || 0,
+            type: matches[0].charge_type || "rate"
+          };
+        }
+        return {
+          charge: service.payUnit === "Bs" ? getServiceRate(service) : 1,
+          type: "rate"
+        };
+      }
+
+      function describeServicePayment(svc) {
+        const payUnit = svc.payUnit || "USD";
+        if (payUnit === "Bs") {
+          const displayRate = getServiceRate(svc);
+          const autoSource = svc.rateSource && svc.rateSource !== "manual" &&
+            (svc.rateSource === "binance" || svc.rateSource === "bcv" || svc.rateSource === "paralelo");
+          return "Tasa: " + displayRate + " Bs por 1 " + (svc.buyUnit || "USD") +
+            (autoSource ? " · BINANCE P2P" : "");
+        }
+        const rule = resolveCharge(svc, 1);
+        const charge = Math.max(0, Number(rule.charge) || 0);
+        if (rule.type === "percent") {
+          const pct = charge.toFixed(2).replace(/\.00$/, "");
+          return "Comisión " + pct + "% · Pagas " + (1 + charge / 100).toFixed(2) + " USD por 1 USD";
+        }
+        if (rule.type === "fixed") {
+          return "Comisión fija $" + charge.toFixed(2) + " · Pagas " + (1 + charge).toFixed(2) + " USD por 1 USD";
+        }
+        return "Tasa: " + charge + " " + payUnit + " por 1 " + (svc.buyUnit || "USD");
+      }
+
+      function computeTotals(qty) {
+        const safeQty = Math.max(0.01, Math.round((Number(qty) || 1) * 100) / 100);
+        const rule = resolveCharge(selectedService, safeQty);
+        const charge = Math.max(0, rule.charge);
+        const payUnit = selectedService ? selectedService.payUnit : "USD";
+        const baseRate = getServiceRate(selectedService);
+        const bsPerUsd = getBsPerUsdFor(selectedService);
+
+        let totalUsd = 0;
+        let totalBs = 0;
+        let totalPay = 0;
+
+        if (rule.type === "percent") {
+          // Comisión porcentual sobre el monto neto
+          const netWithFee = safeQty * (1 + charge / 100);
+          totalUsd = netWithFee;
+          if (payUnit === "Bs") {
+            totalBs = netWithFee * baseRate;
+            totalPay = totalBs;
+          } else {
+            totalBs = bsPerUsd > 0 ? netWithFee * bsPerUsd : 0;
+            totalPay = netWithFee;
+          }
+        } else if (rule.type === "fixed") {
+          // Comisión fija en USD sumada al neto
+          const netWithFee = safeQty + charge;
+          totalUsd = netWithFee;
+          if (payUnit === "Bs") {
+            totalBs = netWithFee * baseRate;
+            totalPay = totalBs;
+          } else {
+            totalBs = bsPerUsd > 0 ? netWithFee * bsPerUsd : 0;
+            totalPay = netWithFee;
+          }
+        } else {
+          // Tasa por unidad (x) / conversión directa
+          totalPay = safeQty * charge;
+          if (payUnit === "Bs") {
+            totalBs = totalPay;
+            totalUsd = bsPerUsd > 0 ? totalPay / bsPerUsd : 0;
+          } else {
+            totalUsd = totalPay;
+            totalBs = bsPerUsd > 0 ? totalPay * bsPerUsd : 0;
+          }
+        }
+
+        return {
+          safeQty: safeQty,
+          unitCharge: charge,
+          chargeType: rule.type,
+          totalPay: totalPay,
+          totalUsd: totalUsd,
+          totalBs: totalBs,
+          baseRate: baseRate,
+          bsPerUsd: bsPerUsd
+        };
+      }
+
+      function renderServiceOptions() {
+        const list = SERVICES;
+        optionsGrid.innerHTML = "";
+
+        if (!list.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          empty.textContent = "No se pudieron cargar los servicios. Revisa la conexión con Supabase.";
+          optionsGrid.appendChild(empty);
+          return;
+        }
+
+        const reducedMotion = prefersReducedMotion();
+
+        list.forEach(function (svc, idx) {
+          const card = document.createElement("div");
+          card.className = reducedMotion ? "option-card" : "option-card is-stagger-enter";
+          card.tabIndex = 0;
+          card.setAttribute("role", "button");
+
+          const media = document.createElement("div");
+          media.className = "option-media";
+          if (svc.image) {
+            const img = document.createElement("img");
+            img.src = svc.image;
+            img.alt = svc.name;
+            media.appendChild(img);
+          } else {
+            const badge = document.createElement("div");
+            badge.className = "option-badge";
+            badge.textContent = svc.badge;
+            media.appendChild(badge);
+          }
+
+          const title = document.createElement("div");
+          title.className = "option-title";
+          title.textContent = svc.name;
+
+          function selectThis() {
+            selectedService = svc;
+            quantity = 1;
+            activeRate = getServiceRate(svc) || 1;
+            goToStep2();
+          }
+
+          card.addEventListener("click", selectThis);
+          card.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              selectThis();
+            }
+          });
+
+          card.append(media, title);
+          optionsGrid.appendChild(card);
+
+          if (!reducedMotion) {
+            card.style.opacity = "0";
+            card.style.transform = "translateY(12px) scale(0.98)";
+            const delayMs = Math.min(idx * 35, 420);
+            window.setTimeout(function () {
+              animateEl(
+                card,
+                [
+                  { opacity: 0, transform: "translateY(12px) scale(0.98)" },
+                  { opacity: 1, transform: "translateY(0px) scale(1)" }
+                ],
+                { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+              );
+            }, delayMs);
+          }
+        });
+      }
+
+      function triggerAmountPulse() {
+        animateEl(
+          qtyInput,
+          [
+            { transform: "scale(1)" },
+            { transform: "scale(1.06)" },
+            { transform: "scale(1)" }
+          ],
+          { duration: 190, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+        animateEl(
+          summaryTotal,
+          [
+            { transform: "scale(1)", color: "#ffd400" },
+            { transform: "scale(1.05)", color: "#ffffff" },
+            { transform: "scale(1)", color: "#ffd400" }
+          ],
+          { duration: 210, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function getAppliedRateInfo(totals) {
+        if (!selectedService || !totals) return { rate: 0, short: "—", label: "—" };
+        const payUnit = selectedService.payUnit || "USD";
+        const rate = payUnit === "Bs" ? Number(totals.baseRate) : Number(totals.bsPerUsd);
+        if (!(rate > 0)) return { rate: 0, short: "—", label: "—" };
+        const isAuto = payUnit === "Bs"
+          ? selectedService.rateSource !== "manual"
+          : true;
+        const rateStr = rate.toLocaleString("es-VE", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        return {
+          rate: rate,
+          short: rateStr + " Bs/USD",
+          label: rateStr + " Bs/USD · " + (isAuto ? "Binance P2P" : "Manual")
+        };
+      }
+
+      function updateQuoteSummary(shouldPulse) {
+        if (!selectedService) return;
+        const t = computeTotals(quantity);
+        const rateInfo = getAppliedRateInfo(t);
+        const payUnit = selectedService.payUnit || "USD";
+
+        quantity = t.safeQty;
+        activeRate = t.unitCharge;
+        qtyInput.value = String(t.safeQty);
+
+        selectedServiceTitle.textContent = selectedService.name;
+        selectedThumb.innerHTML = "";
+        const badge = document.createElement("span");
+        badge.style.color = "var(--yellow-bright)";
+        badge.style.fontWeight = "900";
+        badge.style.fontSize = "0.75rem";
+        badge.textContent = selectedService.badge;
+        selectedThumb.appendChild(badge);
+
+        summaryQty.textContent = t.safeQty + " " + selectedService.buyUnit;
+        if (t.chargeType === "fixed") {
+          summaryRate.textContent = "$ " + t.unitCharge.toFixed(2) + " fijo";
+        } else if (t.chargeType === "percent") {
+          summaryRate.textContent = t.unitCharge.toFixed(2) + "% comisión";
+        } else {
+          summaryRate.textContent = t.unitCharge.toFixed(2) + " " + selectedService.payUnit;
+        }
+        summaryAppliedRate.textContent = rateInfo.label;
+        summaryTotal.textContent = t.totalPay.toFixed(2) + " " + payUnit;
+        summaryTotalBs.textContent = payUnit === "Bs"
+          ? "Equivale a $ " + formatCurrencyES(t.totalUsd)
+          : "Bs " + formatCurrencyES(t.totalBs);
+
+        if (shouldPulse) {
+          triggerAmountPulse();
+        }
+      }
+
+      function formatCurrencyES(val) {
+        return Number(val || 0).toLocaleString("es-VE", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      }
+
+      function computeOrderTotals() {
+        const t = computeTotals(quantity);
+        return {
+          safeQty: t.safeQty,
+          safeRate: t.unitCharge,
+          totalUsd: t.totalUsd,
+          totalBs: t.totalBs,
+          baseRate: t.baseRate,
+          bsPerUsd: t.bsPerUsd
+        };
+      }
+
+      function updateOrderSummary() {
+        const totals = computeOrderTotals();
+        const usdText = "$ " + formatCurrencyES(totals.totalUsd);
+        const bsText = "Bs " + formatCurrencyES(totals.totalBs);
+        const rateInfo = getAppliedRateInfo(totals);
+
+        orderItemLabel.textContent = totals.safeQty + " × 01. " + selectedService.name;
+        orderItemUsd.textContent = usdText;
+        orderSubtotalUsd.textContent = usdText;
+        orderAppliedRate.textContent = rateInfo.label;
+        orderTotalUsd.textContent = usdText;
+        orderTotalBs.textContent = bsText;
+        orderPayBs.textContent = bsText;
+        orderFormError.classList.remove("is-visible");
+      }
+
+      function goToStep1() {
+        modalStepPill.textContent = "Paso 1 de 3";
+        setModalProgress(1);
+        step2Panel.classList.remove("is-active");
+        step3Panel.classList.remove("is-active");
+        step1Panel.classList.add("is-active");
+        renderServiceOptions();
+        animateEl(
+          step1Panel,
+          [
+            { opacity: 0, transform: "translateX(-18px)" },
+            { opacity: 1, transform: "translateX(0px)" }
+          ],
+          { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function goToStep2() {
+        modalStepPill.textContent = "Paso 2 de 3";
+        setModalProgress(2);
+        step1Panel.classList.remove("is-active");
+        step3Panel.classList.remove("is-active");
+        step2Panel.classList.add("is-active");
+        updateQuoteSummary(false);
+        animateEl(
+          step2Panel,
+          [
+            { opacity: 0, transform: "translateX(18px)" },
+            { opacity: 1, transform: "translateX(0px)" }
+          ],
+          { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function goToStep3() {
+        modalStepPill.textContent = "Paso 3 de 3";
+        setModalProgress(3);
+        step1Panel.classList.remove("is-active");
+        step2Panel.classList.remove("is-active");
+        step3Panel.classList.add("is-active");
+        updateOrderSummary();
+        animateEl(
+          step3Panel,
+          [
+            { opacity: 0, transform: "translateX(18px)" },
+            { opacity: 1, transform: "translateX(0px)" }
+          ],
+          { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function submitOrderToWhatsapp() {
+        const name = customerNameInput.value.trim();
+        const phone = customerPhoneInput.value.trim();
+        const docId = customerIdInput.value.trim();
+        const note = orderNoteInput.value.trim();
+
+        if (!name || !phone) {
+          orderFormError.classList.add("is-visible");
+          if (!name) {
+            customerNameInput.focus();
+          } else {
+            customerPhoneInput.focus();
+          }
+          return;
+        }
+
+        orderFormError.classList.remove("is-visible");
+        const totals = computeOrderTotals();
+        const usdText = "$ " + formatCurrencyES(totals.totalUsd);
+        const bsText = "Bs " + formatCurrencyES(totals.totalBs);
+        const rateInfo = getAppliedRateInfo(totals);
+
+        const template = APP_SETTINGS && APP_SETTINGS.wa_template ? APP_SETTINGS.wa_template : "";
+        let message;
+
+        if (template) {
+          message = template
+            .replaceAll("{cantidad}", String(totals.safeQty))
+            .replaceAll("{servicio}", selectedService.name)
+            .replaceAll("{total_usd}", usdText)
+            .replaceAll("{total_bs}", bsText)
+            .replaceAll("{tasa}", rateInfo.label)
+            .replaceAll("{nombre}", name)
+            .replaceAll("{whatsapp}", phone)
+            .replaceAll("{cedula}", docId || "-")
+            .replaceAll("{nota}", note || "-");
+          if (template.indexOf("{tasa}") === -1 && message.indexOf("Tasa aplicada") === -1) {
+            message += "\nTasa aplicada: " + rateInfo.label;
+          }
+        } else {
+          const lines = [
+            "Hola Keimportshop, quiero confirmar mi pedido:",
+            "",
+            "1. Resumen:",
+            totals.safeQty + " × 01. " + selectedService.name + " — " + usdText,
+            "Subtotal: " + usdText,
+            "Total: " + usdText + " / " + bsText,
+            "Tasa aplicada: " + rateInfo.label,
+            "",
+            "2. Tus datos:",
+            "Nombre y apellido: " + name,
+            "WhatsApp: " + phone
+          ];
+
+          if (docId) {
+            lines.push("Cédula o RIF: " + docId);
+          }
+
+          lines.push("", "4. Pago:", "Pago Bancamiga: " + bsText);
+
+          if (note) {
+            lines.push("", "Nota: " + note);
+          }
+
+          message = lines.join("\n");
+        }
+
+        const targetNumber = normalizeWhatsAppNumber(WHATSAPP_NUMBER);
+        if (targetNumber === "584120000000" || targetNumber.length < 10) {
+          alert("El número de WhatsApp de la tienda no está configurado. Configúralo en el panel admin → WhatsApp.");
+          return;
+        }
+
+        const url = "https://wa.me/" + targetNumber + "?text=" + encodeURIComponent(message);
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+
+      function openQuoteModal() {
+        goToStep1();
+        quoteModalBackdrop.classList.add("is-open");
+        quoteModalBackdrop.setAttribute("aria-hidden", "false");
+        animateEl(
+          quoteModalBackdrop,
+          [
+            { opacity: 0, backdropFilter: "blur(0px)" },
+            { opacity: 1, backdropFilter: "blur(18px)" }
+          ],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+        const modalEl = quoteModalBackdrop.querySelector(".modal");
+        animateEl(
+          modalEl,
+          [
+            { opacity: 0, transform: "scale(0.96) translateY(8px)", filter: "blur(4px)" },
+            { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0px)" }
+          ],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+      }
+
+      function closeQuoteModal() {
+        const modalEl = quoteModalBackdrop.querySelector(".modal");
+        const anim = animateEl(
+          modalEl,
+          [
+            { opacity: 1, transform: "scale(1) translateY(0)", filter: "blur(0px)" },
+            { opacity: 0, transform: "scale(0.96) translateY(6px)", filter: "blur(3px)" }
+          ],
+          { duration: 190, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+        animateEl(
+          quoteModalBackdrop,
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 190, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+        const finish = function () {
+          quoteModalBackdrop.classList.remove("is-open");
+          quoteModalBackdrop.setAttribute("aria-hidden", "true");
+        };
+        if (anim) {
+          anim.onfinish = finish;
+        } else {
+          finish();
+        }
+      }
+
+      function openDrawer() {
+        renderDrawerUploads();
+        drawerBackdrop.classList.add("is-open");
+        drawerBackdrop.setAttribute("aria-hidden", "false");
+        const drawerEl = drawerBackdrop.querySelector(".drawer");
+        animateEl(
+          drawerBackdrop,
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+        animateEl(
+          drawerEl,
+          [{ transform: "translateX(100%)" }, { transform: "translateX(0)" }],
+          { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "both" }
+        );
+      }
+
+      function closeDrawer() {
+        const drawerEl = drawerBackdrop.querySelector(".drawer");
+        const anim = animateEl(
+          drawerEl,
+          [{ transform: "translateX(0)" }, { transform: "translateX(100%)" }],
+          { duration: 220, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "both" }
+        );
+        animateEl(
+          drawerBackdrop,
+          [{ opacity: 1 }, { opacity: 0 }],
+          { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }
+        );
+        const finish = function () {
+          drawerBackdrop.classList.remove("is-open");
+          drawerBackdrop.setAttribute("aria-hidden", "true");
+        };
+        if (anim) {
+          anim.onfinish = finish;
+        } else {
+          finish();
+        }
+      }
+
+      // Eventos
+      document.getElementById("openQuoteHeroBtn").addEventListener("click", openQuoteModal);
+      document.getElementById("closeQuoteModalBtn").addEventListener("click", closeQuoteModal);
+      document.getElementById("backToStep1Btn").addEventListener("click", goToStep1);
+      document.getElementById("goToStep3Btn").addEventListener("click", goToStep3);
+      document.getElementById("changeProductsBtn").addEventListener("click", goToStep1);
+      document.getElementById("backToStep2Btn").addEventListener("click", goToStep2);
+      modalBackBtn.addEventListener("click", function () {
+        if (step3Panel.classList.contains("is-active")) {
+          goToStep2();
+        } else {
+          goToStep1();
+        }
+      });
+
+      document.getElementById("confirmWhatsappBtn").addEventListener("click", submitOrderToWhatsapp);
+
+      document.getElementById("qtyMinusBtn").addEventListener("click", function () {
+        quantity = Math.max(0.01, Math.round((quantity - 1) * 100) / 100);
+        updateQuoteSummary(true);
+      });
+
+      document.getElementById("qtyPlusBtn").addEventListener("click", function () {
+        quantity = Math.round((quantity + 1) * 100) / 100;
+        updateQuoteSummary(true);
+      });
+
+      qtyInput.addEventListener("input", function () {
+        const val = Number(qtyInput.value);
+        quantity = Math.max(0.01, Math.round((isFinite(val) && val > 0 ? val : 1) * 100) / 100);
+        updateQuoteSummary(true);
+      });
+
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") {
+          closeQuoteModal();
+        }
+      });
+
+      function hideAppLoader() {
+        const progress = document.getElementById("appProgress");
+        if (progress) {
+          progress.classList.add("is-hidden");
+          window.setTimeout(function () {
+            if (progress.parentNode) progress.remove();
+          }, 300);
+        }
+        const loader = document.getElementById("appLoader");
+        if (!loader) return;
+        loader.classList.add("is-hidden");
+        window.setTimeout(function () {
+          if (loader.parentNode) loader.remove();
+        }, 400);
+      }
+
+      let loaderSafetyTimer = window.setTimeout(hideAppLoader, 8000);
+
+      // ================= AUTO ACTUALIZACIÓN DE TASAS (público) =================
+      function currentRateSlotKey(now) {
+        const d = now ? new Date(now) : new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const h = d.getHours();
+        const slotHour = h - (h % 2);
+        const slot = String(slotHour).padStart(2, "0");
+        return y + "-" + m + "-" + day + "T" + slot;
+      }
+
+      let localRatesRefreshing = false;
+
+      async function maybeAutoRefreshRates() {
+        if (!APP_SETTINGS || !APP_SETTINGS.auto_update) return;
+        const slot = currentRateSlotKey();
+        if (APP_SETTINGS.auto_update_last_slot === slot) return;
+        if (localRatesRefreshing) return;
+        localRatesRefreshing = true;
+        try {
+          if (!sbClient) throw new Error("Supabase no está conectado");
+          const { data, error } = await sbClient.rpc("refresh_cotizave_rates", { p_force: false });
+          if (error) throw error;
+          if (!data || !data.ok) {
+            throw new Error((data && data.error) ? data.error : "Respuesta no válida de Cotizave");
+          }
+          if (Number(data.binance_rate) > 0) {
+            APP_SETTINGS.binance_rate = Number(data.binance_rate);
+            BS_PER_USD = Number(data.binance_rate);
+          }
+          if (data.last_updated) APP_SETTINGS.last_updated = data.last_updated;
+          APP_SETTINGS.auto_update_last_slot = slot;
+
+          SERVICES = SERVICES.map(function (svc) {
+            if (svc.rateSource === "binance" || svc.rateSource === "bcv" || svc.rateSource === "paralelo") {
+              return Object.assign({}, svc, { rate: getAutoRate() || svc.rate, rateSource: "binance" });
+            }
+            return svc;
+          });
+          if (selectedService) {
+            const fresh = SERVICES.find((s) => s.id === selectedService.id);
+            if (fresh) selectedService = fresh;
+          }
+          renderServiceOptions();
+          if (selectedService && quoteModalBackdrop.classList.contains("is-open")) {
+            updateQuoteSummary(false);
+          }
+        } catch (err) {
+          console.warn("Auto actualización de tasas (público) falló:", err && err.message ? err.message : err);
+        } finally {
+          localRatesRefreshing = false;
+        }
+      }
+
+      // Inicialización: carga datos desde Supabase y construye el cotizador
+      async function init() {
+        const loaderStart = Date.now();
+        try {
+          await loadRemoteData();
+        } catch (err) {
+          console.warn("No se pudo cargar desde Supabase:", err && err.message ? err.message : err);
+        }
+        selectedService = SERVICES[0] || null;
+        quantity = 1;
+        activeRate = selectedService ? getServiceRate(selectedService) || 1 : 1;
+        applyHeroAssets();
+        renderServiceOptions();
+        maybeAutoRefreshRates();
+        window.setInterval(maybeAutoRefreshRates, 60000);
+
+        window.clearTimeout(loaderSafetyTimer);
+        const wait = Math.max(0, 900 - (Date.now() - loaderStart));
+        window.setTimeout(hideAppLoader, wait);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1769 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Keimportshop — Panel Admin</title>
+  <link rel="icon" type="image/png" href="Logo%20sin%20nombre.png" />
+  <link rel="apple-touch-icon" href="Logo%20sin%20nombre.png" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --surface-elevated: #181818;
+      --yellow: #facc15;
+      --yellow-bright: #ffd400;
+      --yellow-soft: rgba(250, 204, 21, 0.14);
+      --border: rgba(250, 204, 21, 0.22);
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-press: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: #fafafa;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Feedback táctil instantáneo (Apple Design / Kowalski) */
+    .btn-press {
+      transition: transform 140ms var(--ease-press), background-color 180ms ease, border-color 180ms ease, opacity 180ms ease;
+    }
+    .btn-press:active {
+      transform: scale(0.97);
+    }
+
+    /* Superficies translúcidas */
+    .glass-bar {
+      background: rgba(10, 10, 10, 0.82);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-color: var(--border);
+    }
+
+    .card-surface {
+      background: var(--surface);
+      border: 1px solid rgba(250, 204, 21, 0.16);
+      border-radius: 18px;
+    }
+
+    /* Animaciones de spinner para API */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spin-icon {
+      animation: spin 0.7s linear infinite;
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0a0a0a; }
+    ::-webkit-scrollbar-thumb { background: #262626; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #404040; }
+
+    /* Accesibilidad: movimiento reducido */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* Drawer lateral desplegable (móvil y desktop) */
+    #sidebarDrawer {
+      transition: transform 280ms var(--ease-out);
+      transform: translateX(-100%);
+    }
+    #sidebarDrawer.is-open {
+      transform: translateX(0);
+    }
+    #sidebarOverlay {
+      transition: opacity 220ms ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0a0a0a] text-neutral-100">
+
+  <!-- Contenedor de Toasts (sin alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 flex flex-col gap-2 pointer-events-none max-w-sm md:w-full mx-auto md:mx-0"></div>
+
+  <!-- =========================================================
+       VISTA 1: AUTENTICACIÓN (LOGIN / REGISTRO SUPABASE)
+       ========================================================= -->
+  <section id="authView" class="min-h-screen flex items-center justify-center p-4 relative overflow-hidden">
+    <!-- Resplandor de fondo sutil -->
+    <div class="pointer-events-none fixed inset-0 flex items-center justify-center">
+      <div class="w-[520px] h-[520px] rounded-full bg-yellow-400/10 blur-[120px]"></div>
+    </div>
+
+    <div id="authCard" class="relative z-10 w-full max-w-md card-surface p-6 sm:p-8 shadow-2xl border border-yellow-400/25">
+      <div class="flex items-center gap-3 mb-6">
+        <span class="w-3 h-3 rounded-full bg-[#ffd400] shadow-[0_0_12px_#ffd400]"></span>
+        <span class="font-black tracking-widest text-[#ffd400] text-lg">KEIMPORTSHOP</span>
+        <span class="ml-auto text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-yellow-400/15 text-yellow-300 border border-yellow-400/25">
+          Admin
+        </span>
+      </div>
+
+      <!-- Segmented control Login / Crear usuario -->
+      <div class="grid grid-cols-2 p-1 rounded-xl bg-black border border-neutral-800 mb-6" role="tablist">
+        <button id="tabLoginBtn" type="button" class="btn-press py-2 rounded-lg text-sm font-bold bg-[#ffd400] text-black">
+          Iniciar sesión
+        </button>
+        <button id="tabRegisterBtn" type="button" class="btn-press py-2 rounded-lg text-sm font-bold text-neutral-400 hover:text-white">
+          Crear usuario
+        </button>
+      </div>
+
+      <form id="authForm" class="flex flex-col gap-4">
+        <div id="registerNameWrap" class="hidden flex-col gap-1.5">
+          <label for="authName" class="text-xs font-bold text-neutral-300">Nombre</label>
+          <input id="authName" type="text" placeholder="Ej: Carlos Admin"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none focus:ring-2 focus:ring-yellow-400/20 text-sm" />
+        </div>
+
+        <div id="registerCodeWrap" class="hidden flex-col gap-1.5">
+          <label for="authInviteCode" class="text-xs font-bold text-neutral-300">Código de administrador</label>
+          <input id="authInviteCode" type="text" autocomplete="off" spellcheck="false" placeholder="Ej: KIMP-ADM-XXXX-XXXX"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none focus:ring-2 focus:ring-yellow-400/20 text-sm font-mono uppercase" />
+          <span class="text-[11px] text-neutral-500">Código de un solo uso generado desde Supabase.</span>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <label for="authEmail" class="text-xs font-bold text-neutral-300">Correo electrónico</label>
+          <input id="authEmail" type="email" required placeholder="admin@keimportshop.com"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none focus:ring-2 focus:ring-yellow-400/20 text-sm" />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <label for="authPassword" class="text-xs font-bold text-neutral-300">Contraseña</label>
+          <input id="authPassword" type="password" required minlength="6" placeholder="Mínimo 6 caracteres"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none focus:ring-2 focus:ring-yellow-400/20 text-sm" />
+        </div>
+
+        <p id="authError" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2"></p>
+
+        <button id="authSubmitBtn" type="submit"
+          class="btn-press mt-1 w-full py-3 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-sm shadow-lg shadow-yellow-400/20">
+          Entrar al panel
+        </button>
+      </form>
+
+      <div class="mt-5 pt-5 border-t border-neutral-800 flex flex-col gap-2.5">
+        <p id="supabaseStatusText" class="text-[11px] text-center text-neutral-500">
+          Conectado a Supabase Auth &amp; Database.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VISTA 2: PANEL DE ADMINISTRACIÓN
+       ========================================================= -->
+  <div id="adminApp" class="hidden min-h-screen flex-col">
+    <!-- Overlay para el menú desplegable -->
+    <div id="sidebarOverlay" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm opacity-0"></div>
+
+    <!-- Sidebar Desplegable (móvil y desktop) -->
+    <aside id="sidebarDrawer" class="fixed inset-y-0 left-0 w-72 max-w-[82vw] glass-bar border-r z-50 p-5 flex flex-col shadow-2xl">
+      <div class="flex items-center justify-between gap-2.5 mb-8">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#ffd400] shadow-[0_0_10px_#ffd400]"></span>
+          <span class="font-black tracking-widest text-[#ffd400] text-base">KEIMPORTSHOP</span>
+        </div>
+        <button id="closeSidebarBtn" type="button" aria-label="Cerrar menú"
+          class="btn-press w-8 h-8 rounded-full bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 font-bold flex items-center justify-center">
+          &times;
+        </button>
+      </div>
+
+      <nav class="flex flex-col gap-1.5 flex-1">
+        <button data-tab="tasas" class="nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left bg-yellow-400/15 text-[#ffd400] border border-yellow-400/30">
+          <span>💱</span><span>Tasas & API</span>
+        </button>
+        <button data-tab="rangos" class="nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left text-neutral-400 hover:text-white border border-transparent">
+          <span>📊</span><span>Tasas por cantidad</span>
+        </button>
+        <button data-tab="categorias" class="nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left text-neutral-400 hover:text-white border border-transparent">
+          <span>🗂️</span><span>Categorías e Imágenes</span>
+        </button>
+        <button data-tab="whatsapp" class="nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left text-neutral-400 hover:text-white border border-transparent">
+          <span>💬</span><span>Mensaje WhatsApp</span>
+        </button>
+        <button data-tab="supabase" class="nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left text-neutral-400 hover:text-white border border-transparent">
+          <span>⚡</span><span>Conexión Supabase</span>
+        </button>
+      </nav>
+
+      <div class="pt-4 border-t border-neutral-800 flex flex-col gap-2">
+        <div class="px-2">
+          <div class="text-[11px] uppercase tracking-wider text-neutral-500 font-bold">Sesión</div>
+          <div id="userEmailLabel" class="text-xs text-neutral-200 truncate font-medium">—</div>
+        </div>
+        <button id="logoutBtn" type="button" class="btn-press w-full py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-xs font-bold text-neutral-300">
+          Cerrar sesión
+        </button>
+      </div>
+    </aside>
+
+    <!-- Contenido principal -->
+    <div class="flex-1 flex flex-col min-h-screen pb-10">
+      <!-- Header móvil + desktop con botón hamburguesa -->
+      <header class="sticky top-0 z-20 glass-bar border-b px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="openSidebarBtn" type="button" aria-label="Abrir menú"
+            class="btn-press w-10 h-10 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-yellow-400/25 flex items-center justify-center text-[#ffd400] shrink-0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <line x1="4" y1="6" x2="20" y2="6"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="18" x2="20" y2="18"></line>
+            </svg>
+          </button>
+          <span class="w-2.5 h-2.5 rounded-full bg-[#ffd400] shrink-0 hidden sm:inline-block"></span>
+          <h1 id="pageTitle" class="text-base sm:text-lg font-black tracking-tight truncate">Tasas & API</h1>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="modeBadge" class="hidden sm:inline-flex text-[11px] font-bold px-2.5 py-1 rounded-full bg-yellow-400/15 text-yellow-300 border border-yellow-400/25">
+            Supabase
+          </span>
+          <button id="saveAllBtn" type="button" class="btn-press px-3.5 py-2 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black text-xs font-black">
+            Guardar cambios
+          </button>
+        </div>
+      </header>
+
+      <main class="p-4 sm:p-6 max-w-5xl w-full mx-auto flex flex-col gap-6">
+
+        <!-- TAB 1: TASAS & API -->
+        <section id="tab-tasas" class="tab-panel flex flex-col gap-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black">Control de tasas en vivo</h2>
+              <p class="text-xs text-neutral-400">Actualiza la tasa Binance P2P desde la API. Las comisiones se configuran en "Tasas por cantidad".</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="autoUpdateBtn" type="button"
+                class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-yellow-400/30 text-yellow-300 font-black text-xs sm:text-sm">
+                <span id="autoUpdateDot" class="w-2 h-2 rounded-full bg-neutral-500"></span>
+                <span id="autoUpdateBtnLabel">Auto actualización: OFF</span>
+              </button>
+              <button id="fetchApiRatesBtn" type="button"
+                class="btn-press inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-xs sm:text-sm shadow-lg shadow-yellow-400/15">
+                <svg id="fetchApiIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+                <span>Actualizar con API</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Binance P2P -->
+            <div class="card-surface p-5 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Binance P2P</span>
+                <span class="text-[11px] font-bold text-yellow-300 bg-yellow-400/10 px-2 py-0.5 rounded-full">USDT/VES</span>
+              </div>
+              <div class="flex items-baseline gap-1.5 mt-1">
+                <span class="text-sm font-bold text-neutral-400">Bs</span>
+                <input id="rateBinanceInput" type="number" step="0.01" min="0"
+                  class="tabular w-full bg-transparent text-2xl sm:text-3xl font-black text-[#ffd400] focus:outline-none border-b border-transparent focus:border-[#ffd400]" />
+              </div>
+              <span class="text-[11px] text-neutral-500">Tasa automática desde Cotizave (ve-binance)</span>
+            </div>
+          </div>
+
+          <div class="card-surface p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
+            <span>Última actualización: <strong id="lastUpdatedLabel" class="text-neutral-200">Nunca</strong></span>
+            <span id="autoUpdateInfo" class="text-[11px] text-neutral-500">Auto actualización desactivada.</span>
+            <span>Fuente API: <code class="text-yellow-300">api.cotizave.com · Binance P2P (ve-binance)</code></span>
+          </div>
+        </section>
+
+        <!-- TAB: TASAS POR CANTIDAD (RANGOS / ESCALONES) -->
+        <section id="tab-rangos" class="tab-panel hidden flex-col gap-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black">Tasas por cantidad</h2>
+              <p class="text-xs text-neutral-400">Cada categoría tiene sus propios rangos por monto neto ($). Elige comisión % o fija.</p>
+            </div>
+            <button id="openNewTierBtn" type="button"
+              class="btn-press px-4 py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-xs sm:text-sm">
+              + Nueva regla
+            </button>
+          </div>
+
+          <div class="card-surface p-4 overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse min-w-[540px]">
+              <thead>
+                <tr class="border-b border-neutral-800 text-neutral-400 uppercase text-[11px] tracking-wider">
+                  <th class="py-2.5 pr-3">Servicio</th>
+                  <th class="py-2.5 px-3">Mín. neto ($)</th>
+                  <th class="py-2.5 px-3">Máx. neto ($)</th>
+                  <th class="py-2.5 px-3">Tipo</th>
+                  <th class="py-2.5 px-3">Comisión</th>
+                  <th class="py-2.5 pl-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tiersTableBody" class="divide-y divide-neutral-800/70"></tbody>
+            </table>
+            <p id="tiersEmptyState" class="hidden text-center text-xs text-neutral-500 py-8">
+              Aún no hay reglas por cantidad. Crea una para cobrar distinto según el monto.
+            </p>
+          </div>
+        </section>
+
+        <!-- TAB 2: CATEGORÍAS E IMÁGENES -->
+        <section id="tab-categorias" class="tab-panel hidden flex-col gap-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-black">Categorías e imágenes</h2>
+              <p class="text-xs text-neutral-400">Crea, edita, sube la imagen y define la tasa individual de cada servicio.</p>
+            </div>
+            <button id="openNewCategoryBtn" type="button"
+              class="btn-press px-4 py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-xs sm:text-sm">
+              + Nueva categoría
+            </button>
+          </div>
+
+          <div id="categoriesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- TAB 3: MENSAJE DE WHATSAPP -->
+        <section id="tab-whatsapp" class="tab-panel hidden flex-col gap-5">
+          <div>
+            <h2 class="text-lg font-black">Plantilla del mensaje de WhatsApp</h2>
+            <p class="text-xs text-neutral-400">Edita el texto que se arma automáticamente en el Paso 3 del cotizador.</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="card-surface p-5 flex flex-col gap-4">
+              <div class="flex flex-col gap-1.5">
+                <label for="waNumberInput" class="text-xs font-bold text-neutral-300">Número de WhatsApp destino</label>
+                <input id="waNumberInput" type="text" placeholder="584120000000"
+                  class="tabular w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+              </div>
+
+              <div>
+                <div class="text-xs font-bold text-neutral-300 mb-2">Variables disponibles (clic para insertar)</div>
+                <div id="waVarsRow" class="flex flex-wrap gap-1.5">
+                  <button type="button" data-var="{cantidad}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{cantidad}</button>
+                  <button type="button" data-var="{servicio}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{servicio}</button>
+                  <button type="button" data-var="{total_usd}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{total_usd}</button>
+                  <button type="button" data-var="{total_bs}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{total_bs}</button>
+                  <button type="button" data-var="{tasa}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{tasa}</button>
+                  <button type="button" data-var="{nombre}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{nombre}</button>
+                  <button type="button" data-var="{whatsapp}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{whatsapp}</button>
+                  <button type="button" data-var="{cedula}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{cedula}</button>
+                  <button type="button" data-var="{nota}" class="wa-var-btn btn-press px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-xs font-mono">{nota}</button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5">
+                <label for="waTemplateInput" class="text-xs font-bold text-neutral-300">Mensaje</label>
+                <textarea id="waTemplateInput" rows="10"
+                  class="w-full px-3.5 py-3 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm leading-relaxed font-mono"></textarea>
+              </div>
+            </div>
+
+            <!-- Vista previa en vivo -->
+            <div class="card-surface p-5 flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-neutral-400">Vista previa (cliente)</span>
+                <span class="text-[11px] font-bold text-emerald-400">En vivo</span>
+              </div>
+              <div class="flex-1 rounded-2xl bg-[#0b141a] border border-emerald-900/40 p-4 flex items-start">
+                <div class="bg-[#005c4b] text-white text-xs sm:text-sm rounded-xl rounded-tl-none p-3.5 max-w-full whitespace-pre-wrap leading-relaxed shadow-md" id="waPreviewBox"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: CONFIGURACIÓN SUPABASE -->
+        <section id="tab-supabase" class="tab-panel hidden flex-col gap-5">
+          <div>
+            <h2 class="text-lg font-black">Conexión a Supabase</h2>
+            <p class="text-xs text-neutral-400">Pega tu Project URL y Anon Key para activar autenticación y guardado en la nube.</p>
+          </div>
+
+          <div class="card-surface p-5 flex flex-col gap-4 max-w-2xl">
+            <div class="flex flex-col gap-1.5">
+              <label for="sbUrlInput" class="text-xs font-bold text-neutral-300">Supabase Project URL</label>
+              <input id="sbUrlInput" type="url" placeholder="https://xxxxxxxxxxxx.supabase.co"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm font-mono" />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <label for="sbKeyInput" class="text-xs font-bold text-neutral-300">Supabase Anon Public Key</label>
+              <input id="sbKeyInput" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm font-mono" />
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button id="saveSupabaseConfigBtn" type="button" class="btn-press px-4 py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-xs">
+                Conectar Supabase
+              </button>
+              <button id="clearSupabaseConfigBtn" type="button" class="btn-press px-4 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 font-bold text-xs">
+                Desconectar
+              </button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR REGLA DE TASA POR CANTIDAD -->
+  <div id="tierModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md items-center justify-center p-4">
+    <div id="tierModalPanel" class="w-full max-w-md card-surface p-6 border border-yellow-400/25 flex flex-col gap-4 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="tierModalTitle" class="text-base font-black text-[#ffd400]">Nueva regla por cantidad</h3>
+        <button id="closeTierModalBtn" type="button" class="btn-press w-8 h-8 rounded-full bg-neutral-900 text-neutral-300 font-bold">&times;</button>
+      </div>
+
+      <form id="tierForm" class="flex flex-col gap-3.5">
+        <input type="hidden" id="tierIdInput" />
+
+        <div class="flex flex-col gap-1">
+          <label for="tierCategoryInput" class="text-xs font-bold text-neutral-300">Aplicar a</label>
+          <select id="tierCategoryInput" class="w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="tierMinInput" class="text-xs font-bold text-neutral-300">Mínimo neto ($)</label>
+            <input id="tierMinInput" type="number" step="0.01" min="0" required placeholder="Ej: 1"
+              class="tabular w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="tierMaxInput" class="text-xs font-bold text-neutral-300">Máximo neto ($)</label>
+            <input id="tierMaxInput" type="number" step="0.01" min="0" required placeholder="Ej: 10"
+              class="tabular w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+          </div>
+        </div>
+        <p class="text-[11px] text-neutral-500 -mt-2">Rango según el monto neto comprado en USD (acepta decimales).</p>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="tierRateInput" id="tierRateLabel" class="text-xs font-bold text-neutral-300">Comisión (%)</label>
+            <input id="tierRateInput" type="number" step="0.0001" min="0" required placeholder="Ej: 5"
+              class="tabular w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="tierTypeInput" class="text-xs font-bold text-neutral-300">Tipo de cobro</label>
+            <select id="tierTypeInput" class="w-full px-2.5 py-2 rounded-xl bg-black border border-neutral-800 text-sm">
+              <option value="percent">Porcentaje (%)</option>
+              <option value="fixed">Fijo ($)</option>
+              <option value="rate">Tasa por unidad (x)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-press mt-2 w-full py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-sm">
+          Guardar regla
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: COPIAR REGLA A OTRA(S) CATEGORÍA(S) -->
+  <div id="tierCopyModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md items-center justify-center p-4">
+    <div id="tierCopyModalPanel" class="w-full max-w-sm card-surface p-6 border border-yellow-400/25 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-black text-[#ffd400]">Copiar regla</h3>
+        <button id="closeTierCopyModalBtn" type="button" class="btn-press w-8 h-8 rounded-full bg-neutral-900 text-neutral-300 font-bold">&times;</button>
+      </div>
+      <p id="tierCopySummary" class="text-xs text-neutral-400"></p>
+      <form id="tierCopyForm" class="flex flex-col gap-3.5">
+        <div class="flex flex-col gap-1">
+          <label for="tierCopyTarget" class="text-xs font-bold text-neutral-300">Copiar a</label>
+          <select id="tierCopyTarget" class="w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm"></select>
+        </div>
+        <button type="submit" class="btn-press w-full py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-sm">
+          Copiar regla
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR CATEGORÍA -->
+  <div id="categoryModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md items-center justify-center p-4">
+    <div id="categoryModalPanel" class="w-full max-w-md card-surface p-6 border border-yellow-400/25 flex flex-col gap-4 max-h-[90dvh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="categoryModalTitle" class="text-base font-black text-[#ffd400]">Nueva categoría</h3>
+        <button id="closeCategoryModalBtn" type="button" class="btn-press w-8 h-8 rounded-full bg-neutral-900 text-neutral-300 font-bold">&times;</button>
+      </div>
+
+      <form id="categoryForm" class="flex flex-col gap-3.5">
+        <input type="hidden" id="catIdInput" />
+
+        <!-- Imagen de la categoría -->
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-bold text-neutral-300">Imagen de la categoría</span>
+          <div class="flex items-center gap-3">
+            <div id="catImgPreview" class="w-20 h-20 rounded-xl bg-black border border-neutral-800 flex items-center justify-center overflow-hidden shrink-0">
+              <span class="text-xs font-black text-[#ffd400]">IMG</span>
+            </div>
+            <label class="btn-press cursor-pointer px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-yellow-400/25 text-xs font-bold text-yellow-300">
+              Subir imagen
+              <input id="catImgFileInput" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2 flex flex-col gap-1">
+            <label for="catNameInput" class="text-xs font-bold text-neutral-300">Nombre</label>
+            <input id="catNameInput" type="text" required placeholder="Ej: Zinli"
+              class="w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="catBadgeInput" class="text-xs font-bold text-neutral-300">Sigla</label>
+            <input id="catBadgeInput" type="text" required maxlength="6" placeholder="ZNL"
+              class="w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm uppercase" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="flex flex-col gap-1">
+            <label for="catRateInput" class="text-xs font-bold text-neutral-300">Tasa</label>
+            <input id="catRateInput" type="number" step="0.0001" min="0.0001" required value="1.32"
+              class="tabular w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="catBuyUnitInput" class="text-xs font-bold text-neutral-300">Compra</label>
+            <select id="catBuyUnitInput" class="w-full px-2.5 py-2 rounded-xl bg-black border border-neutral-800 text-sm">
+              <option value="USD">USD</option>
+              <option value="Bs">Bs</option>
+            </select>
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="catPayUnitInput" class="text-xs font-bold text-neutral-300">Paga en</label>
+            <select id="catPayUnitInput" class="w-full px-2.5 py-2 rounded-xl bg-black border border-neutral-800 text-sm">
+              <option value="USD">USD</option>
+              <option value="Bs">Bs</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-[1fr_auto] gap-2 items-end">
+          <div class="flex flex-col gap-1">
+            <label for="catRateSourceInput" class="text-xs font-bold text-neutral-300">Fuente de tasa (Bs)</label>
+            <select id="catRateSourceInput" class="w-full px-3 py-2 rounded-xl bg-black border border-neutral-800 focus:border-[#ffd400] focus:outline-none text-sm">
+              <option value="manual">Manual</option>
+              <option value="binance">Binance P2P</option>
+            </select>
+          </div>
+          <button id="applyCatRateSourceBtn" type="button"
+            class="btn-press px-3.5 py-2 rounded-xl bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/25 text-xs font-bold text-yellow-300">
+            Elegir tasa
+          </button>
+        </div>
+        <p class="text-[11px] text-neutral-500 -mt-2">Con Binance P2P la tasa se actualiza sola con la API. Solo aplica si "Paga en" es Bs.</p>
+
+        <button type="submit" class="btn-press mt-2 w-full py-2.5 rounded-xl bg-[#ffd400] hover:bg-yellow-400 text-black font-black text-sm">
+          Guardar categoría
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const SB_CONFIG_KEY = "keimportshop_supabase_cfg_v1";
+      const DEFAULT_SB_URL = "https://hiroyjazlxlabixbqisw.supabase.co";
+      const DEFAULT_SB_KEY = "sb_publishable_6KuG7EeSL6fbK4JgFDb4EQ_W9vUI52L";
+
+      const DEFAULT_STATE = {
+        binanceRate: 1097.51,
+        lastUpdated: "Sin actualizar",
+        waNumber: "584120000000",
+        autoUpdate: false,
+        autoUpdateLastSlot: "",
+        waTemplate:
+          "Hola Keimportshop, quiero confirmar mi pedido:\n\n" +
+          "1. Resumen:\n{cantidad} × 01. {servicio} — {total_usd}\n" +
+          "Subtotal: {total_usd}\nTotal: {total_usd} / {total_bs}\nTasa aplicada: {tasa}\n\n" +
+          "2. Tus datos:\nNombre y apellido: {nombre}\nWhatsApp: {whatsapp}\nCédula o RIF: {cedula}\n\n" +
+          "4. Pago:\nPago Bancamiga: {total_bs}\nNota: {nota}",
+        categories: [
+          { id: "zinli", name: "Zinli", badge: "ZNL", rate: 1.32, buyUnit: "USD", payUnit: "USD", image: "", rateSource: "manual" },
+          { id: "usdt", name: "USDT", badge: "USDT", rate: 1.32, buyUnit: "USD", payUnit: "USD", image: "", rateSource: "manual" },
+          { id: "wally", name: "Wally", badge: "WLY", rate: 1.32, buyUnit: "USD", payUnit: "USD", image: "", rateSource: "manual" },
+          { id: "mony", name: "Mony", badge: "MNY", rate: 1.32, buyUnit: "USD", payUnit: "USD", image: "", rateSource: "manual" },
+          { id: "zinli-bs", name: "Zinli a Bs", badge: "Z→Bs", rate: 1097.51, buyUnit: "USD", payUnit: "Bs", image: "", rateSource: "binance" },
+          { id: "usdt-bs", name: "USDT a Bs", badge: "₮→Bs", rate: 1097.51, buyUnit: "USD", payUnit: "Bs", image: "", rateSource: "binance" }
+        ],
+        rateTiers: [
+          { id: "tier-all-1", categoryId: "all", minQty: 0.01, maxQty: 3.99, charge: 15, chargeType: "percent" },
+          { id: "tier-all-2", categoryId: "all", minQty: 4, maxQty: 9.99, charge: 0.50, chargeType: "fixed" },
+          { id: "tier-all-3", categoryId: "all", minQty: 10, maxQty: 199.99, charge: 8, chargeType: "percent" },
+          { id: "tier-all-4", categoryId: "all", minQty: 200, maxQty: 999999.99, charge: 6, chargeType: "percent" }
+        ]
+      };
+
+      let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      let authMode = "login"; // "login" | "register"
+      let supabaseClient = null;
+      let pendingCatImage = "";
+      let pendingCatFile = null;
+      const CATEGORY_IMAGE_BUCKET = "category-images";
+
+      function categoryImagePathFromUrl(url) {
+        const marker = "/storage/v1/object/public/" + CATEGORY_IMAGE_BUCKET + "/";
+        const idx = String(url || "").indexOf(marker);
+        if (idx === -1) return null;
+        const raw = String(url).slice(idx + marker.length).split("?")[0];
+        try { return decodeURIComponent(raw); } catch (e) { return raw; }
+      }
+
+      async function removeCategoryImageFromStorage(url) {
+        if (!supabaseClient) return;
+        const path = categoryImagePathFromUrl(url);
+        if (!path) return;
+        try {
+          await supabaseClient.storage.from(CATEGORY_IMAGE_BUCKET).remove([path]);
+        } catch (e) {
+          console.warn("No se pudo borrar la imagen anterior:", e);
+        }
+      }
+      let activeTab = "tasas";
+
+      function prefersReducedMotion() {
+        return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      }
+
+      function animateEl(el, keyframes, options) {
+        if (!el || typeof el.animate !== "function" || prefersReducedMotion()) return null;
+        return el.animate(keyframes, options);
+      }
+
+      function showToast(message, type) {
+        const container = document.getElementById("toastContainer");
+        const toast = document.createElement("div");
+        const isErr = type === "error";
+        toast.className =
+          "pointer-events-auto px-4 py-3 rounded-xl text-xs font-bold shadow-xl border backdrop-blur-md " +
+          (isErr
+            ? "bg-red-950/90 border-red-500/40 text-red-200"
+            : "bg-neutral-900/95 border-yellow-400/35 text-yellow-200");
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        animateEl(
+          toast,
+          [
+            { opacity: 0, transform: "translateY(14px) scale(0.96)" },
+            { opacity: 1, transform: "translateY(0) scale(1)" }
+          ],
+          { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+
+        window.setTimeout(function () {
+          const out = animateEl(
+            toast,
+            [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(10px)" }],
+            { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+          );
+          if (out) out.onfinish = () => toast.remove();
+          else toast.remove();
+        }, 3200);
+      }
+
+      function mapCategoryFromRow(row) {
+        return {
+          id: row.id,
+          name: row.name,
+          badge: row.badge,
+          rate: Number(row.rate) || 0,
+          buyUnit: row.buy_unit,
+          payUnit: row.pay_unit,
+          image: row.image_url || "",
+          rateSource: (row.rate_source === "bcv" || row.rate_source === "paralelo") ? "binance" : (row.rate_source || "manual")
+        };
+      }
+
+      function mapTierFromRow(row) {
+        return {
+          id: row.id,
+          categoryId: row.category_id,
+          minQty: Number(row.min_qty),
+          maxQty: Number(row.max_qty),
+          charge: Number(row.charge),
+          chargeType: row.charge_type
+        };
+      }
+
+      async function saveState() {
+        if (!supabaseClient) {
+          showToast("Conecta Supabase primero para guardar los cambios.", "error");
+          return;
+        }
+        try {
+          const { error: settingsError } = await supabaseClient
+            .from("app_settings")
+            .upsert({
+              id: 1,
+              binance_rate: Number(state.binanceRate) || 0,
+              last_updated: state.lastUpdated || "Sin actualizar",
+              wa_number: state.waNumber || "",
+              wa_template: state.waTemplate || "",
+              auto_update: !!state.autoUpdate,
+              auto_update_last_slot: state.autoUpdateLastSlot || "",
+              updated_at: new Date().toISOString()
+            });
+          if (settingsError) throw settingsError;
+
+          const categoryRows = (state.categories || []).map(function (c, idx) {
+            return {
+              id: c.id,
+              name: c.name,
+              badge: c.badge,
+              rate: Number(c.rate) || 0,
+              buy_unit: c.buyUnit,
+              pay_unit: c.payUnit,
+              image_url: c.image || "",
+              rate_source: c.rateSource || "manual",
+              sort_order: idx
+            };
+          });
+
+          if (categoryRows.length) {
+            const { error } = await supabaseClient.from("categories").upsert(categoryRows);
+            if (error) throw error;
+          }
+          const categoryIds = categoryRows.map(function (r) { return r.id; });
+          const { data: existingCats } = await supabaseClient.from("categories").select("id");
+          const removedCats = (existingCats || [])
+            .map(function (r) { return r.id; })
+            .filter(function (id) { return categoryIds.indexOf(id) === -1; });
+          if (removedCats.length) {
+            const { error } = await supabaseClient.from("categories").delete().in("id", removedCats);
+            if (error) throw error;
+          }
+
+          const tierRows = (state.rateTiers || []).map(function (t) {
+            return {
+              id: t.id,
+              category_id: t.categoryId,
+              min_qty: Number(t.minQty) || 0,
+              max_qty: Number(t.maxQty) || 0,
+              charge: Number(t.charge) || 0,
+              charge_type: t.chargeType
+            };
+          });
+
+          if (tierRows.length) {
+            const { error } = await supabaseClient.from("rate_tiers").upsert(tierRows);
+            if (error) throw error;
+          }
+          const tierIds = tierRows.map(function (r) { return r.id; });
+          const { data: existingTiers } = await supabaseClient.from("rate_tiers").select("id");
+          const removedTiers = (existingTiers || [])
+            .map(function (r) { return r.id; })
+            .filter(function (id) { return tierIds.indexOf(id) === -1; });
+          if (removedTiers.length) {
+            const { error } = await supabaseClient.from("rate_tiers").delete().in("id", removedTiers);
+            if (error) throw error;
+          }
+        } catch (err) {
+          console.warn("Supabase sync error:", err && err.message ? err.message : err);
+          showToast("Error al guardar en Supabase: " + (err && err.message ? err.message : err), "error");
+        }
+      }
+
+      async function loadStateFromSupabase() {
+        if (!supabaseClient) return;
+        try {
+          const results = await Promise.all([
+            supabaseClient.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+            supabaseClient.from("categories").select("*").order("sort_order", { ascending: true }),
+            supabaseClient.from("rate_tiers").select("*")
+          ]);
+          const settingsRes = results[0];
+          const catsRes = results[1];
+          const tiersRes = results[2];
+          if (settingsRes.error) throw settingsRes.error;
+          if (catsRes.error) throw catsRes.error;
+          if (tiersRes.error) throw tiersRes.error;
+
+          const s = settingsRes.data;
+          if (s) {
+            state.binanceRate = Number(s.binance_rate) || Number(s.paralelo_rate) || Number(s.bcv_rate) || 0;
+            state.lastUpdated = s.last_updated || "Sin actualizar";
+            state.waNumber = s.wa_number || "";
+            state.waTemplate = s.wa_template || "";
+            state.autoUpdate = !!s.auto_update;
+            state.autoUpdateLastSlot = s.auto_update_last_slot || "";
+          }
+          if (Array.isArray(catsRes.data)) {
+            state.categories = catsRes.data.map(mapCategoryFromRow);
+          }
+          if (Array.isArray(tiersRes.data)) {
+            state.rateTiers = tiersRes.data.map(mapTierFromRow);
+          }
+          syncUiFromState();
+          showToast("Datos sincronizados desde Supabase.");
+        } catch (e) {
+          console.warn(e);
+          showToast("No se pudieron cargar los datos de Supabase.", "error");
+        }
+      }
+
+      // ================= AUTENTICACIÓN SUPABASE =================
+      const authView = document.getElementById("authView");
+      const adminApp = document.getElementById("adminApp");
+      const tabLoginBtn = document.getElementById("tabLoginBtn");
+      const tabRegisterBtn = document.getElementById("tabRegisterBtn");
+      const registerNameWrap = document.getElementById("registerNameWrap");
+      const registerCodeWrap = document.getElementById("registerCodeWrap");
+      const authSubmitBtn = document.getElementById("authSubmitBtn");
+      const authError = document.getElementById("authError");
+
+      function setAuthMode(mode) {
+        authMode = mode;
+        authError.classList.add("hidden");
+        const isReg = mode === "register";
+        registerNameWrap.classList.toggle("hidden", !isReg);
+        registerNameWrap.classList.toggle("flex", isReg);
+        registerCodeWrap.classList.toggle("hidden", !isReg);
+        registerCodeWrap.classList.toggle("flex", isReg);
+        authSubmitBtn.textContent = isReg ? "Crear cuenta" : "Entrar al panel";
+        tabLoginBtn.className = !isReg
+          ? "btn-press py-2 rounded-lg text-sm font-bold bg-[#ffd400] text-black"
+          : "btn-press py-2 rounded-lg text-sm font-bold text-neutral-400 hover:text-white";
+        tabRegisterBtn.className = isReg
+          ? "btn-press py-2 rounded-lg text-sm font-bold bg-[#ffd400] text-black"
+          : "btn-press py-2 rounded-lg text-sm font-bold text-neutral-400 hover:text-white";
+      }
+
+      function initSupabaseFromConfig() {
+        try {
+          if (!window.supabase) return;
+          let cfg = null;
+          const raw = localStorage.getItem(SB_CONFIG_KEY);
+          if (raw) {
+            try { cfg = JSON.parse(raw); } catch (e) { cfg = null; }
+          }
+          if (!cfg || !cfg.url || !cfg.key) {
+            cfg = { url: DEFAULT_SB_URL, key: DEFAULT_SB_KEY };
+          }
+          supabaseClient = window.supabase.createClient(cfg.url, cfg.key);
+          const urlInput = document.getElementById("sbUrlInput");
+          const keyInput = document.getElementById("sbKeyInput");
+          const badge = document.getElementById("modeBadge");
+          const statusText = document.getElementById("supabaseStatusText");
+          if (urlInput) urlInput.value = cfg.url;
+          if (keyInput) keyInput.value = cfg.key;
+          if (badge) badge.textContent = "Supabase";
+          if (statusText) statusText.textContent = "Conectado a Supabase.";
+        } catch (e) {
+          console.warn("Supabase init error:", e);
+        }
+      }
+
+      tabLoginBtn.addEventListener("click", () => setAuthMode("login"));
+      tabRegisterBtn.addEventListener("click", () => setAuthMode("register"));
+
+      function enterAdmin(email) {
+        document.getElementById("userEmailLabel").textContent = email || "";
+        authView.classList.add("hidden");
+        adminApp.classList.remove("hidden");
+        adminApp.classList.add("flex");
+        syncUiFromState();
+        startAutoUpdateTimer();
+        animateEl(
+          adminApp,
+          [{ opacity: 0, transform: "scale(0.98)" }, { opacity: 1, transform: "scale(1)" }],
+          { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      document.getElementById("logoutBtn").addEventListener("click", async function () {
+        if (supabaseClient) {
+          try {
+            await supabaseClient.auth.signOut();
+          } catch (e) {
+            console.warn(e);
+          }
+        }
+        adminApp.classList.add("hidden");
+        adminApp.classList.remove("flex");
+        authView.classList.remove("hidden");
+        showToast("Sesión cerrada.");
+      });
+
+      document.getElementById("authForm").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        authError.classList.add("hidden");
+        const email = document.getElementById("authEmail").value.trim();
+        const password = document.getElementById("authPassword").value;
+        const name = document.getElementById("authName").value.trim();
+
+        if (!supabaseClient) {
+          authError.textContent = "Configura tu Project URL y Anon Key de Supabase antes de iniciar sesión.";
+          authError.classList.remove("hidden");
+          return;
+        }
+
+        try {
+          if (authMode === "register") {
+            const inviteCode = document.getElementById("authInviteCode").value.trim().toUpperCase();
+            if (!inviteCode) {
+              authError.textContent = "Ingresa el código de administrador.";
+              authError.classList.remove("hidden");
+              return;
+            }
+
+            const { data: codeValid, error: codeError } = await supabaseClient.rpc("validate_admin_code", {
+              p_code: inviteCode
+            });
+            if (codeError) throw codeError;
+            if (!codeValid) {
+              authError.textContent = "Código de administrador inválido, ya usado o expirado.";
+              authError.classList.remove("hidden");
+              return;
+            }
+
+            const { data, error } = await supabaseClient.auth.signUp({
+              email,
+              password,
+              options: { data: { full_name: name, invite_code: inviteCode } }
+            });
+            if (error) throw error;
+            showToast("Administrador creado. Revisa tu correo si requiere confirmación.");
+            if (data && data.session) {
+              enterAdmin(email);
+            }
+          } else {
+            const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) throw error;
+            await loadStateFromSupabase();
+            enterAdmin(email);
+            showToast("Sesión iniciada con Supabase.");
+          }
+        } catch (err) {
+          authError.textContent = err && err.message ? err.message : "Error de autenticación.";
+          authError.classList.remove("hidden");
+        }
+      });
+
+      // ================= NAVEGACIÓN TABS & DRAWER DESPLEGABLE =================
+      const sidebarDrawer = document.getElementById("sidebarDrawer");
+      const sidebarOverlay = document.getElementById("sidebarOverlay");
+
+      function openSidebar() {
+        sidebarOverlay.classList.remove("hidden");
+        requestAnimationFrame(() => {
+          sidebarOverlay.classList.remove("opacity-0");
+          sidebarDrawer.classList.add("is-open");
+        });
+      }
+
+      function closeSidebar() {
+        sidebarDrawer.classList.remove("is-open");
+        sidebarOverlay.classList.add("opacity-0");
+        window.setTimeout(() => {
+          sidebarOverlay.classList.add("hidden");
+        }, 220);
+      }
+
+      document.getElementById("openSidebarBtn").addEventListener("click", openSidebar);
+      document.getElementById("closeSidebarBtn").addEventListener("click", closeSidebar);
+      sidebarOverlay.addEventListener("click", closeSidebar);
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") closeSidebar();
+      });
+
+      const TAB_TITLES = {
+        tasas: "Tasas & API",
+        rangos: "Tasas por cantidad",
+        categorias: "Categorías e Imágenes",
+        whatsapp: "Mensaje de WhatsApp",
+        supabase: "Conexión Supabase"
+      };
+
+      function switchTab(tab) {
+        activeTab = tab;
+        document.getElementById("pageTitle").textContent = TAB_TITLES[tab] || "Panel Admin";
+        closeSidebar();
+
+        document.querySelectorAll(".tab-panel").forEach(function (panel) {
+          panel.classList.add("hidden");
+          panel.classList.remove("flex");
+        });
+        const target = document.getElementById("tab-" + tab);
+        if (target) {
+          target.classList.remove("hidden");
+          target.classList.add("flex");
+          animateEl(
+            target,
+            [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+            { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+          );
+        }
+
+        document.querySelectorAll(".nav-tab-btn").forEach(function (btn) {
+          const isActive = btn.dataset.tab === tab;
+          btn.className = isActive
+            ? "nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left bg-yellow-400/15 text-[#ffd400] border border-yellow-400/30"
+            : "nav-tab-btn btn-press flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold text-left text-neutral-400 hover:text-white border border-transparent";
+        });
+      }
+
+      document.querySelectorAll(".nav-tab-btn").forEach(function (btn) {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      // ================= SYNC UI =================
+      function syncUiFromState() {
+        document.getElementById("rateBinanceInput").value = Number(state.binanceRate).toFixed(2);
+        document.getElementById("lastUpdatedLabel").textContent = state.lastUpdated;
+        document.getElementById("waNumberInput").value = state.waNumber;
+        document.getElementById("waTemplateInput").value = state.waTemplate;
+        renderCategories();
+        renderRateTiers();
+        updateWaPreview();
+        updateAutoUpdateUi();
+      }
+
+      // ================= API TASAS (BCV / PARALELO) + AUTO ACTUALIZACIÓN =================
+      let ratesFetchInFlight = false;
+      let autoUpdateInterval = null;
+
+      function currentRateSlotKey(now) {
+        const d = now ? new Date(now) : new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const h = d.getHours();
+        const slotHour = h - (h % 2);
+        const slot = String(slotHour).padStart(2, "0");
+        return y + "-" + m + "-" + day + "T" + slot;
+      }
+
+      function nextRateSlotDate(now) {
+        const d = now ? new Date(now) : new Date();
+        const next = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), 0, 0, 0);
+        const h = next.getHours();
+        next.setHours(h + (h % 2 === 0 ? 2 : 1));
+        return next;
+      }
+
+      function updateAutoUpdateUi() {
+        const btnLabel = document.getElementById("autoUpdateBtnLabel");
+        const dot = document.getElementById("autoUpdateDot");
+        const info = document.getElementById("autoUpdateInfo");
+        const on = !!state.autoUpdate;
+        if (btnLabel) btnLabel.textContent = "Auto actualización: " + (on ? "ON" : "OFF");
+        if (dot) dot.className = "w-2 h-2 rounded-full " + (on ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-neutral-500");
+        if (info) {
+          info.textContent = on
+            ? "Auto: cada 2 horas · próximo: " + nextRateSlotDate().toLocaleString("es-VE")
+            : "Auto actualización desactivada.";
+        }
+      }
+
+      async function refreshRatesFromApi(options) {
+        const opts = options || {};
+        if (ratesFetchInFlight) return false;
+        ratesFetchInFlight = true;
+        const icon = document.getElementById("fetchApiIcon");
+        if (!opts.auto && icon) icon.classList.add("spin-icon");
+        try {
+          if (!supabaseClient) throw new Error("Conecta Supabase primero");
+          const { data, error } = await supabaseClient.rpc("refresh_cotizave_rates", { p_force: true });
+          if (error) throw error;
+          if (!data || !data.ok) {
+            throw new Error(((data && data.error) ? data.error : "Respuesta no válida de Cotizave") +
+              ((data && data.detail) ? " — " + data.detail : ""));
+          }
+
+          if (Number(data.binance_rate) > 0) state.binanceRate = Number(data.binance_rate);
+          state.lastUpdated = data.last_updated || new Date().toLocaleString("es-VE");
+          if (opts.slot) state.autoUpdateLastSlot = opts.slot;
+
+          // Actualizar categorías que usan la tasa automática (Binance P2P)
+          state.categories = (state.categories || []).map(function (c) {
+            if (c.rateSource === "binance" || c.rateSource === "bcv" || c.rateSource === "paralelo") {
+              return Object.assign({}, c, { rate: state.binanceRate, rateSource: "binance" });
+            }
+            return c;
+          });
+
+          await saveState();
+          syncUiFromState();
+          showToast(
+            opts.auto
+              ? "Tasa actualizada automáticamente con Cotizave (Binance P2P " + state.binanceRate.toFixed(2) + " Bs)."
+              : "Tasa Binance P2P actualizada desde Cotizave (" + state.binanceRate.toFixed(2) + " Bs)."
+          );
+          return true;
+        } catch (err) {
+          const errText = err && err.message ? err.message : String(err || "");
+          console.warn("API tasas error:", errText);
+          let msg = "No se pudo actualizar desde Cotizave: " + errText;
+          if (errText.indexOf("missing_api_key") !== -1) {
+            msg = "Falta la API key de Cotizave en Supabase Vault. Ejecuta supabase_cotizave_secret.sql y reintenta.";
+          } else if (errText.indexOf("cotizave_http_401") !== -1) {
+            msg = "API key de Cotizave inválida o revocada.";
+          } else if (errText.indexOf("cotizave_binance_rate_not_found") !== -1) {
+            msg = "Cotizave respondió pero sin la tasa ve-binance.";
+          }
+          showToast(opts.auto ? "No se pudo actualizar automáticamente: " + errText : msg, "error");
+          return false;
+        } finally {
+          ratesFetchInFlight = false;
+          if (icon) icon.classList.remove("spin-icon");
+        }
+      }
+
+      async function checkAutoUpdate(forceNow) {
+        if (!state.autoUpdate) return;
+        const slot = currentRateSlotKey();
+        if (!forceNow && state.autoUpdateLastSlot === slot) return;
+        if (ratesFetchInFlight) return;
+        state.autoUpdateLastSlot = slot;
+        await refreshRatesFromApi({ auto: true, slot: slot });
+        updateAutoUpdateUi();
+      }
+
+      function startAutoUpdateTimer() {
+        updateAutoUpdateUi();
+        if (autoUpdateInterval) return;
+        autoUpdateInterval = window.setInterval(function () {
+          updateAutoUpdateUi();
+          checkAutoUpdate(false);
+        }, 30000);
+        checkAutoUpdate(false);
+      }
+
+      document.getElementById("fetchApiRatesBtn").addEventListener("click", function () {
+        refreshRatesFromApi({ auto: false });
+      });
+
+      document.getElementById("autoUpdateBtn").addEventListener("click", async function () {
+        state.autoUpdate = !state.autoUpdate;
+        if (state.autoUpdate) {
+          state.autoUpdateLastSlot = "";
+          updateAutoUpdateUi();
+          await saveState();
+          showToast("Auto actualización activada (cada 2 horas).");
+          checkAutoUpdate(false);
+        } else {
+          updateAutoUpdateUi();
+          await saveState();
+          showToast("Auto actualización desactivada.");
+        }
+      });
+
+      document.getElementById("saveAllBtn").addEventListener("click", function () {
+        state.binanceRate = Number(document.getElementById("rateBinanceInput").value) || state.binanceRate;
+        state.waNumber = document.getElementById("waNumberInput").value.trim() || state.waNumber;
+        state.waTemplate = document.getElementById("waTemplateInput").value;
+        state.categories = (state.categories || []).map(function (c) {
+          if (c.rateSource === "binance" || c.rateSource === "bcv" || c.rateSource === "paralelo") {
+            return Object.assign({}, c, { rate: state.binanceRate, rateSource: "binance" });
+          }
+          return c;
+        });
+        saveState();
+        renderCategories();
+        updateWaPreview();
+        showToast("Todos los cambios fueron guardados.");
+      });
+
+      // ================= TASAS POR CANTIDAD (CRUD) =================
+      const TIER_TYPE_LABELS = {
+        percent: "Porcentaje",
+        fixed: "Fijo",
+        rate: "Tasa x unidad"
+      };
+
+      function escapeHtml(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function tierChargeLabel(tier) {
+        const charge = Number(tier.charge) || 0;
+        if (tier.chargeType === "fixed") return "$ " + charge.toFixed(2) + " fijo";
+        if (tier.chargeType === "percent") return charge.toFixed(2) + "%";
+        return charge.toFixed(2) + "x";
+      }
+
+      function renderRateTiers() {
+        const tbody = document.getElementById("tiersTableBody");
+        const emptyEl = document.getElementById("tiersEmptyState");
+        const tiers = Array.isArray(state.rateTiers) ? state.rateTiers : [];
+        tbody.innerHTML = "";
+
+        if (tiers.length === 0) {
+          emptyEl.classList.remove("hidden");
+          return;
+        }
+        emptyEl.classList.add("hidden");
+
+        tiers.forEach(function (tier) {
+          const catObj = state.categories.find((c) => c.id === tier.categoryId);
+          const catLabel = tier.categoryId === "all" ? "Todas (General)" : (catObj ? catObj.name : tier.categoryId);
+          const typeLabel = TIER_TYPE_LABELS[tier.chargeType] || tier.chargeType;
+
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-white/[0.02]";
+          tr.innerHTML =
+            '<td class="py-3 pr-3 font-bold text-white">' + escapeHtml(catLabel) + '</td>' +
+            '<td class="py-3 px-3 tabular text-neutral-300">$ ' + Number(tier.minQty).toFixed(2) + '</td>' +
+            '<td class="py-3 px-3 tabular text-neutral-300">$ ' + Number(tier.maxQty).toFixed(2) + '</td>' +
+            '<td class="py-3 px-3 text-neutral-300">' + escapeHtml(typeLabel) + '</td>' +
+            '<td class="py-3 px-3 tabular font-bold text-[#ffd400]">' + escapeHtml(tierChargeLabel(tier)) + '</td>' +
+            '<td class="py-3 pl-3 text-right whitespace-nowrap"></td>';
+
+          const actionCell = tr.lastElementChild;
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn-press px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-xs font-bold text-white mr-1.5";
+          editBtn.textContent = "Editar";
+          editBtn.addEventListener("click", () => openTierModal(tier));
+
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "btn-press px-2.5 py-1.5 rounded-lg bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/25 text-xs font-bold text-yellow-300 mr-1.5";
+          copyBtn.textContent = "Copiar";
+          copyBtn.title = "Copiar esta regla a otra categoría";
+          copyBtn.addEventListener("click", () => openTierCopyModal(tier));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-press px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-xs font-bold text-red-300";
+          delBtn.textContent = "Eliminar";
+          delBtn.addEventListener("click", function () {
+            state.rateTiers = state.rateTiers.filter((t) => t.id !== tier.id);
+            saveState();
+            renderRateTiers();
+            showToast("Regla eliminada.");
+          });
+
+          actionCell.append(editBtn, copyBtn, delBtn);
+          tbody.appendChild(tr);
+        });
+      }
+
+      const tierModal = document.getElementById("tierModal");
+      const tierModalPanel = document.getElementById("tierModalPanel");
+
+      function updateTierRateLabel() {
+        const type = document.getElementById("tierTypeInput").value;
+        const label = document.getElementById("tierRateLabel");
+        const input = document.getElementById("tierRateInput");
+        if (type === "fixed") {
+          label.textContent = "Comisión fija ($)";
+          input.placeholder = "Ej: 0.50";
+          input.step = "0.01";
+        } else if (type === "rate") {
+          label.textContent = "Tasa por unidad (x)";
+          input.placeholder = "Ej: 1.32";
+          input.step = "0.0001";
+        } else {
+          label.textContent = "Comisión (%)";
+          input.placeholder = "Ej: 5";
+          input.step = "0.0001";
+        }
+      }
+
+      function populateTierCategories(selectedId) {
+        const select = document.getElementById("tierCategoryInput");
+        select.innerHTML = "";
+        state.categories.forEach(function (c) {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+        const allOpt = document.createElement("option");
+        allOpt.value = "all";
+        allOpt.textContent = "Todas (General)";
+        select.appendChild(allOpt);
+        const fallback = state.categories.length ? state.categories[0].id : "all";
+        select.value = selectedId || fallback;
+        if (select.value !== (selectedId || fallback)) select.value = "all";
+      }
+
+      function openTierModal(tier) {
+        document.getElementById("tierModalTitle").textContent = tier ? "Editar regla por cantidad" : "Nueva regla por cantidad";
+        document.getElementById("tierIdInput").value = tier ? tier.id : "";
+        const defaultCat = state.categories.length ? state.categories[0].id : "all";
+        populateTierCategories(tier ? tier.categoryId : defaultCat);
+        document.getElementById("tierMinInput").value = tier ? tier.minQty : 1;
+        document.getElementById("tierMaxInput").value = tier ? tier.maxQty : 10;
+        document.getElementById("tierRateInput").value = tier ? tier.charge : 5;
+        document.getElementById("tierTypeInput").value = tier ? tier.chargeType : "percent";
+        updateTierRateLabel();
+
+        tierModal.classList.remove("hidden");
+        tierModal.classList.add("flex");
+        animateEl(
+          tierModalPanel,
+          [{ opacity: 0, transform: "scale(0.95) translateY(10px)" }, { opacity: 1, transform: "scale(1) translateY(0)" }],
+          { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function closeTierModal() {
+        tierModal.classList.add("hidden");
+        tierModal.classList.remove("flex");
+      }
+
+      document.getElementById("tierTypeInput").addEventListener("change", updateTierRateLabel);
+      document.getElementById("openNewTierBtn").addEventListener("click", () => openTierModal(null));
+      document.getElementById("closeTierModalBtn").addEventListener("click", closeTierModal);
+
+      document.getElementById("tierForm").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        const existingId = document.getElementById("tierIdInput").value;
+        const minQty = Number(document.getElementById("tierMinInput").value);
+        const maxQty = Number(document.getElementById("tierMaxInput").value);
+
+        if (!isFinite(minQty) || !isFinite(maxQty) || maxQty < minQty) {
+          showToast("El máximo neto debe ser mayor o igual al mínimo neto.", "error");
+          return;
+        }
+
+        const item = {
+          id: existingId || "tier-" + Date.now(),
+          categoryId: document.getElementById("tierCategoryInput").value,
+          minQty: minQty,
+          maxQty: maxQty,
+          charge: Number(document.getElementById("tierRateInput").value) || 0,
+          chargeType: document.getElementById("tierTypeInput").value
+        };
+
+        if (!Array.isArray(state.rateTiers)) state.rateTiers = [];
+        if (existingId) {
+          state.rateTiers = state.rateTiers.map((t) => (t.id === existingId ? item : t));
+          showToast("Regla actualizada.");
+        } else {
+          state.rateTiers.push(item);
+          showToast("Regla creada.");
+        }
+        saveState();
+        renderRateTiers();
+        closeTierModal();
+      });
+
+      // ================= COPIAR REGLA A OTRA(S) CATEGORÍA(S) =================
+      const tierCopyModal = document.getElementById("tierCopyModal");
+      const tierCopyModalPanel = document.getElementById("tierCopyModalPanel");
+      let tierToCopy = null;
+
+      function openTierCopyModal(tier) {
+        tierToCopy = tier;
+        const catObj = state.categories.find((c) => c.id === tier.categoryId);
+        const originLabel = tier.categoryId === "all" ? "Todas (General)" : (catObj ? catObj.name : tier.categoryId);
+        document.getElementById("tierCopySummary").textContent =
+          "Regla de " + originLabel + ": $" + Number(tier.minQty).toFixed(2) + " a $" + Number(tier.maxQty).toFixed(2) +
+          " · " + (TIER_TYPE_LABELS[tier.chargeType] || tier.chargeType) + " " + tierChargeLabel(tier);
+
+        const select = document.getElementById("tierCopyTarget");
+        select.innerHTML = '<option value="__all__">Todas las categorías</option>';
+        state.categories.forEach(function (c) {
+          if (c.id === tier.categoryId) return;
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = c.name;
+          select.appendChild(opt);
+        });
+
+        tierCopyModal.classList.remove("hidden");
+        tierCopyModal.classList.add("flex");
+        animateEl(
+          tierCopyModalPanel,
+          [{ opacity: 0, transform: "scale(0.95) translateY(10px)" }, { opacity: 1, transform: "scale(1) translateY(0)" }],
+          { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function closeTierCopyModal() {
+        tierCopyModal.classList.add("hidden");
+        tierCopyModal.classList.remove("flex");
+        tierToCopy = null;
+      }
+
+      document.getElementById("closeTierCopyModalBtn").addEventListener("click", closeTierCopyModal);
+
+      document.getElementById("tierCopyForm").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (!tierToCopy) return;
+        const targetValue = document.getElementById("tierCopyTarget").value;
+        let targetIds;
+        if (targetValue === "__all__") {
+          targetIds = state.categories.map((c) => c.id).filter((id) => id !== tierToCopy.categoryId);
+        } else {
+          targetIds = [targetValue];
+        }
+        if (!targetIds.length) {
+          showToast("No hay otras categorías para copiar.", "error");
+          closeTierCopyModal();
+          return;
+        }
+        if (!Array.isArray(state.rateTiers)) state.rateTiers = [];
+        const baseId = "tier-" + Date.now();
+        targetIds.forEach(function (catId, index) {
+          state.rateTiers.push({
+            id: baseId + "-" + index,
+            categoryId: catId,
+            minQty: Number(tierToCopy.minQty),
+            maxQty: Number(tierToCopy.maxQty),
+            charge: Number(tierToCopy.charge),
+            chargeType: tierToCopy.chargeType
+          });
+        });
+        saveState();
+        renderRateTiers();
+        closeTierCopyModal();
+        showToast("Regla copiada a " + targetIds.length + (targetIds.length === 1 ? " categoría." : " categorías."));
+      });
+
+      // ================= CATEGORÍAS CRUD + IMÁGENES =================
+      function renderCategories() {
+        const grid = document.getElementById("categoriesGrid");
+        grid.innerHTML = "";
+        state.categories.forEach(function (cat, idx) {
+          const card = document.createElement("div");
+          card.className = "card-surface p-4 flex flex-col gap-3";
+
+          const media = document.createElement("div");
+          media.className = "w-full aspect-square rounded-xl bg-black border border-neutral-800 flex items-center justify-center overflow-hidden";
+          if (cat.image) {
+            const img = document.createElement("img");
+            img.src = cat.image;
+            img.alt = cat.name;
+            img.className = "w-full h-full object-contain p-2.5";
+            media.appendChild(img);
+          } else {
+            const badge = document.createElement("span");
+            badge.className = "px-3 py-1.5 rounded-xl bg-yellow-400/15 border border-yellow-400/25 text-[#ffd400] font-black text-sm";
+            badge.textContent = cat.badge;
+            media.appendChild(badge);
+          }
+
+          const info = document.createElement("div");
+          info.className = "flex items-baseline justify-between gap-2";
+          const nameEl = document.createElement("h3");
+          nameEl.className = "font-black text-sm text-white truncate";
+          nameEl.textContent = cat.name;
+          const rateEl = document.createElement("span");
+          rateEl.className = "tabular text-xs font-bold text-[#ffd400] shrink-0";
+          rateEl.textContent = Number(cat.rate).toFixed(2) + " " + cat.payUnit +
+            (cat.rateSource && cat.rateSource !== "manual" ? " · " + (cat.rateSource === "binance" ? "BINANCE P2P" : cat.rateSource.toUpperCase()) : "");
+          info.append(nameEl, rateEl);
+
+          const actions = document.createElement("div");
+          actions.className = "grid grid-cols-2 gap-2 pt-1";
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn-press py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-xs font-bold text-white";
+          editBtn.textContent = "Editar";
+          editBtn.addEventListener("click", () => openCategoryModal(cat));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-press py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-xs font-bold text-red-300";
+          delBtn.textContent = "Eliminar";
+          delBtn.addEventListener("click", function () {
+            removeCategoryImageFromStorage(cat.image);
+            state.categories = state.categories.filter((c) => c.id !== cat.id);
+            saveState();
+            renderCategories();
+            showToast("Categoría eliminada.");
+          });
+
+          actions.append(editBtn, delBtn);
+          card.append(media, info, actions);
+          grid.appendChild(card);
+
+          if (!prefersReducedMotion()) {
+            window.setTimeout(function () {
+              animateEl(
+                card,
+                [{ opacity: 0, transform: "translateY(10px) scale(0.98)" }, { opacity: 1, transform: "translateY(0) scale(1)" }],
+                { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+              );
+            }, Math.min(idx * 35, 280));
+          }
+        });
+      }
+
+      const categoryModal = document.getElementById("categoryModal");
+      const categoryModalPanel = document.getElementById("categoryModalPanel");
+
+      function getSourceRateValue(source) {
+        if (source === "binance" || source === "bcv" || source === "paralelo") return Number(state.binanceRate) || 0;
+        return null;
+      }
+
+      function applySelectedCatRate() {
+        const payUnit = document.getElementById("catPayUnitInput").value;
+        const source = document.getElementById("catRateSourceInput").value;
+        const rateInput = document.getElementById("catRateInput");
+        const sourceVal = getSourceRateValue(source);
+        if (sourceVal !== null) {
+          rateInput.value = sourceVal.toFixed(2);
+        } else {
+          rateInput.value = payUnit === "Bs" ? Number(state.binanceRate).toFixed(2) : "1.00";
+        }
+      }
+
+      function syncCategoryRateSourceUi() {
+        const payUnit = document.getElementById("catPayUnitInput").value;
+        const sourceSelect = document.getElementById("catRateSourceInput");
+        const rateInput = document.getElementById("catRateInput");
+        const applyBtn = document.getElementById("applyCatRateSourceBtn");
+        const isBs = payUnit === "Bs";
+
+        sourceSelect.disabled = !isBs;
+        applyBtn.disabled = !isBs;
+        if (!isBs) sourceSelect.value = "manual";
+
+        const sourceVal = getSourceRateValue(sourceSelect.value);
+        if (sourceVal !== null) {
+          rateInput.value = sourceVal.toFixed(2);
+          rateInput.readOnly = true;
+        } else {
+          rateInput.readOnly = false;
+        }
+        const wrap = sourceSelect.closest("div");
+        if (wrap) wrap.classList.toggle("opacity-40", !isBs);
+      }
+
+      document.getElementById("catPayUnitInput").addEventListener("change", syncCategoryRateSourceUi);
+      document.getElementById("catRateSourceInput").addEventListener("change", syncCategoryRateSourceUi);
+      document.getElementById("applyCatRateSourceBtn").addEventListener("click", applySelectedCatRate);
+
+      function openCategoryModal(cat) {
+        document.getElementById("categoryModalTitle").textContent = cat ? "Editar categoría" : "Nueva categoría";
+        document.getElementById("catIdInput").value = cat ? cat.id : "";
+        document.getElementById("catNameInput").value = cat ? cat.name : "";
+        document.getElementById("catBadgeInput").value = cat ? cat.badge : "";
+        document.getElementById("catRateInput").value = cat ? cat.rate : 1;
+        document.getElementById("catBuyUnitInput").value = cat ? cat.buyUnit : "USD";
+        document.getElementById("catPayUnitInput").value = cat ? cat.payUnit : "USD";
+        const sourceValue = cat
+          ? (cat.rateSource === "binance" || cat.rateSource === "bcv" || cat.rateSource === "paralelo" ? "binance" : "manual")
+          : "manual";
+        document.getElementById("catRateSourceInput").value = sourceValue;
+        syncCategoryRateSourceUi();
+        pendingCatImage = cat ? (cat.image || "") : "";
+        pendingCatFile = null;
+        document.getElementById("catImgFileInput").value = "";
+
+        const prev = document.getElementById("catImgPreview");
+        prev.innerHTML = pendingCatImage
+          ? '<img src="' + pendingCatImage + '" class="w-full h-full object-contain p-2" />'
+          : '<span class="text-xs font-black text-[#ffd400]">IMG</span>';
+
+        categoryModal.classList.remove("hidden");
+        categoryModal.classList.add("flex");
+        animateEl(
+          categoryModalPanel,
+          [{ opacity: 0, transform: "scale(0.95) translateY(10px)" }, { opacity: 1, transform: "scale(1) translateY(0)" }],
+          { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+        );
+      }
+
+      function closeCategoryModal() {
+        categoryModal.classList.add("hidden");
+        categoryModal.classList.remove("flex");
+      }
+
+      document.getElementById("openNewCategoryBtn").addEventListener("click", () => openCategoryModal(null));
+      document.getElementById("closeCategoryModalBtn").addEventListener("click", closeCategoryModal);
+
+      document.getElementById("catImgFileInput").addEventListener("change", function (ev) {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        if (!file.type || file.type.indexOf("image/") !== 0) {
+          showToast("Selecciona un archivo de imagen.", "error");
+          ev.target.value = "";
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          showToast("La imagen supera 5 MB.", "error");
+          ev.target.value = "";
+          return;
+        }
+        pendingCatFile = file;
+        const objectUrl = URL.createObjectURL(file);
+        pendingCatImage = objectUrl;
+        document.getElementById("catImgPreview").innerHTML =
+          '<img src="' + objectUrl + '" class="w-full h-full object-contain p-2" />';
+      });
+
+      document.getElementById("categoryForm").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const submitBtn = ev.target.querySelector('button[type="submit"]');
+        const existingId = document.getElementById("catIdInput").value;
+        const payUnit = document.getElementById("catPayUnitInput").value;
+        const rateSource = payUnit === "Bs" ? document.getElementById("catRateSourceInput").value : "manual";
+        const sourceRate = getSourceRateValue(rateSource);
+        const item = {
+          id: existingId || "cat-" + Date.now(),
+          name: document.getElementById("catNameInput").value.trim(),
+          badge: document.getElementById("catBadgeInput").value.trim().toUpperCase(),
+          rate: sourceRate !== null ? sourceRate : (Number(document.getElementById("catRateInput").value) || 1),
+          buyUnit: document.getElementById("catBuyUnitInput").value,
+          payUnit: payUnit,
+          image: pendingCatImage,
+          rateSource: rateSource
+        };
+
+        const previousItem = existingId ? state.categories.find((c) => c.id === existingId) : null;
+        const previousImage = previousItem ? (previousItem.image || "") : "";
+
+        if (pendingCatFile) {
+          if (!supabaseClient) {
+            showToast("Conecta Supabase para subir la imagen.", "error");
+            return;
+          }
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const safeId = String(item.id).replace(/[^a-z0-9_-]+/gi, "-").toLowerCase();
+            const extMatch = pendingCatFile.name.match(/\.[a-z0-9]+$/i);
+            const ext = extMatch ? extMatch[0].toLowerCase() : ".png";
+            const path = safeId + "/" + Date.now() + ext;
+            const { error: uploadError } = await supabaseClient.storage
+              .from(CATEGORY_IMAGE_BUCKET)
+              .upload(path, pendingCatFile, {
+                contentType: pendingCatFile.type || "image/png",
+                cacheControl: "3600",
+                upsert: false
+              });
+            if (uploadError) throw uploadError;
+            const { data: pub } = supabaseClient.storage
+              .from(CATEGORY_IMAGE_BUCKET)
+              .getPublicUrl(path);
+            item.image = pub.publicUrl;
+          } catch (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            showToast(err && err.message ? err.message : "No se pudo subir la imagen.", "error");
+            return;
+          }
+        }
+
+        if (existingId) {
+          state.categories = state.categories.map((c) => (c.id === existingId ? item : c));
+          showToast("Categoría actualizada.");
+        } else {
+          state.categories.push(item);
+          showToast("Categoría creada.");
+        }
+
+        if (submitBtn) submitBtn.disabled = false;
+        if (pendingCatFile && previousImage && previousImage !== item.image) {
+          removeCategoryImageFromStorage(previousImage);
+        }
+        saveState();
+        renderCategories();
+        closeCategoryModal();
+      });
+
+      // ================= WHATSAPP TEMPLATE =================
+      const waTemplateInput = document.getElementById("waTemplateInput");
+      const waPreviewBox = document.getElementById("waPreviewBox");
+
+      function previewUnitPriceUsd() {
+        const tiers = Array.isArray(state.rateTiers) ? state.rateTiers : [];
+        const tier = tiers.find(function (t) {
+          return t.categoryId === "all" && 1 >= Number(t.minQty) && 1 <= Number(t.maxQty);
+        });
+        if (!tier) return 1;
+        const charge = Number(tier.charge) || 0;
+        if (tier.chargeType === "percent") return 1 * (1 + charge / 100);
+        if (tier.chargeType === "fixed") return 1 + charge;
+        return charge || 1;
+      }
+
+      function updateWaPreview() {
+        const tpl = waTemplateInput.value || "";
+        const unitUsd = previewUnitPriceUsd();
+        const binanceRate = Number(state.binanceRate) || 0;
+        const tasaText = binanceRate > 0
+          ? binanceRate.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " Bs/USD · Binance P2P"
+          : "—";
+        const sample = tpl
+          .replaceAll("{cantidad}", "1")
+          .replaceAll("{servicio}", "Zinli")
+          .replaceAll("{total_usd}", "$ " + unitUsd.toFixed(2).replace(".", ","))
+          .replaceAll("{total_bs}", "Bs " + (unitUsd * state.binanceRate).toFixed(2))
+          .replaceAll("{tasa}", tasaText)
+          .replaceAll("{nombre}", "María Pérez")
+          .replaceAll("{whatsapp}", "0412 000 0000")
+          .replaceAll("{cedula}", "V-12345678")
+          .replaceAll("{nota}", "Entrega rápida");
+        waPreviewBox.textContent = sample;
+      }
+
+      waTemplateInput.addEventListener("input", updateWaPreview);
+
+      document.querySelectorAll(".wa-var-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const v = btn.dataset.var;
+          const start = waTemplateInput.selectionStart || waTemplateInput.value.length;
+          const end = waTemplateInput.selectionEnd || start;
+          waTemplateInput.value =
+            waTemplateInput.value.slice(0, start) + v + waTemplateInput.value.slice(end);
+          waTemplateInput.focus();
+          updateWaPreview();
+        });
+      });
+
+      // ================= SUPABASE CONFIG =================
+      document.getElementById("saveSupabaseConfigBtn").addEventListener("click", function () {
+        const url = document.getElementById("sbUrlInput").value.trim();
+        const key = document.getElementById("sbKeyInput").value.trim();
+        if (!url || !key) {
+          showToast("Ingresa la URL y la Anon Key de Supabase.", "error");
+          return;
+        }
+        localStorage.setItem(SB_CONFIG_KEY, JSON.stringify({ url, key }));
+        initSupabaseFromConfig();
+        showToast("Configuración de Supabase guardada.");
+      });
+
+      document.getElementById("clearSupabaseConfigBtn").addEventListener("click", function () {
+        localStorage.removeItem(SB_CONFIG_KEY);
+        supabaseClient = null;
+        document.getElementById("sbUrlInput").value = "";
+        document.getElementById("sbKeyInput").value = "";
+        document.getElementById("modeBadge").textContent = "Sin conectar";
+        document.getElementById("supabaseStatusText").textContent = "Sin conexión a Supabase.";
+        showToast("Supabase desconectado.");
+      });
+
+      // Init
+      initSupabaseFromConfig();
+      loadStateFromSupabase();
+      syncUiFromState();
+    })();
+  </script>
+</body>
+</html>
