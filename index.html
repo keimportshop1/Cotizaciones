@@ -1896,6 +1896,9 @@
 
       function resolveCharge(service, qty) {
         if (!service) return { charge: 1, type: "rate" };
+        if (service.payUnit === "Bs") {
+          return { charge: getServiceRate(service), type: "rate" };
+        }
         const matches = RATE_TIERS.filter(function (t) {
           const cat = String(t.category_id || "all");
           const min = Number(t.min_qty);
@@ -1979,7 +1982,7 @@
           totalPay = safeQty * charge;
           if (payUnit === "Bs") {
             totalBs = totalPay;
-            totalUsd = bsPerUsd > 0 ? totalPay / bsPerUsd : 0;
+            totalUsd = baseRate > 0 ? totalPay / baseRate : 0;
           } else {
             totalUsd = totalPay;
             totalBs = bsPerUsd > 0 ? totalPay * bsPerUsd : 0;
