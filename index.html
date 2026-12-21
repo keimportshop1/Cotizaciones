@@ -1542,7 +1542,7 @@
               </div>
 
               <div>
-                <div class="card-label" style="margin-bottom: 8px;">Monto neto a comprar (USD)</div>
+                <div class="card-label" id="amountLabel" style="margin-bottom: 8px;">Monto neto a comprar (USD)</div>
                 <div class="stepper-row">
                   <button class="stepper-btn" type="button" id="qtyMinusBtn" aria-label="Restar monto">&minus;</button>
                   <input class="stepper-input" type="number" id="qtyInput" min="0.01" step="0.01" value="1" />
@@ -1783,6 +1783,7 @@
       const selectedThumb = document.getElementById("selectedThumb");
       const selectedServiceTitle = document.getElementById("selectedServiceTitle");
       const qtyInput = document.getElementById("qtyInput");
+      const amountLabel = document.getElementById("amountLabel");
       const summaryQty = document.getElementById("summaryQty");
       const summaryRate = document.getElementById("summaryRate");
       const summaryAppliedRate = document.getElementById("summaryAppliedRate");
@@ -2114,7 +2115,7 @@
         };
       }
 
-      function updateQuoteSummary(shouldPulse) {
+      function updateQuoteSummary(shouldPulse, preserveInput) {
         if (!selectedService) return;
         const t = computeTotals(quantity);
         const rateInfo = getAppliedRateInfo(t);
@@ -2122,7 +2123,12 @@
 
         quantity = t.safeQty;
         activeRate = t.unitCharge;
-        qtyInput.value = String(t.safeQty);
+        if (!preserveInput) qtyInput.value = String(t.safeQty);
+        if (amountLabel) {
+          amountLabel.textContent = payUnit === "Bs"
+            ? "Monto neto a vender (USD)"
+            : "Monto neto a comprar (USD)";
+        }
 
         selectedServiceTitle.textContent = selectedService.name;
         selectedThumb.innerHTML = "";
@@ -2432,9 +2438,20 @@
       });
 
       qtyInput.addEventListener("input", function () {
-        const val = Number(qtyInput.value);
-        quantity = Math.max(0.01, Math.round((isFinite(val) && val > 0 ? val : 1) * 100) / 100);
-        updateQuoteSummary(true);
+        const raw = qtyInput.value.trim();
+        const val = Number(raw);
+        if (!raw || !isFinite(val) || val <= 0) return;
+        quantity = Math.max(0.01, Math.min(999999, Math.round(val * 100) / 100));
+        updateQuoteSummary(true, true);
+      });
+
+      qtyInput.addEventListener("blur", function () {
+        const raw = qtyInput.value.trim();
+        const val = Number(raw);
+        if (raw && isFinite(val) && val > 0) {
+          quantity = Math.max(0.01, Math.min(999999, Math.round(val * 100) / 100));
+        }
+        updateQuoteSummary(false);
       });
 
       document.addEventListener("keydown", function (ev) {
